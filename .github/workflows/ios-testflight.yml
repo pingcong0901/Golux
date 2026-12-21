@@ -1,0 +1,199 @@
+# GOLUX-TF-001 · iOS 编译 + 单元测试门禁 → TestFlight 上传
+#
+# 触发：
+#   - 手动：Actions → "iOS TestFlight" → Run workflow（默认测试通过后上传）
+#   - PR / 合入默认分支（改到 ios/ 时）：只跑编译和单元测试；
+#     合入默认分支后要自动上传，把仓库变量 IOS_TESTFLIGHT_ON_PUSH 设为 true。
+#
+# 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
+#   ASC_KEY_ID      App Store Connect API Key 的 Key ID
+#   ASC_ISSUER_ID   Issuer ID
+#   ASC_KEY_P8      .p8 文件全文（或其 base64）。Key 角色需为 Admin（自动签名要创建证书/描述文件）
+# 可选仓库变量（Variables）：
+#   IOS_BUNDLE_ID             默认 com.golux.app；被占用时改为 com.stellartechstudio.golux
+#   IOS_BUILD_NUMBER_OFFSET   build number = run_number + offset（默认 0）
+#   IOS_TESTFLIGHT_ON_PUSH    true = 合入默认分支后自动上传
+#   XCODE_VERSION             例如 16.4；不设就用 runner 默认 Xcode
+# Secrets 缺失时只跳过上传并给出提示，不会失败。仓库里不放任何证书、描述文件或私钥。
+
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "测试通过后上传 TestFlight"
+        type: boolean
+        default: true
+  push:
+    branches: [claude/gallant-wright-hmyzs7]
+    paths: ["ios/**", ".github/workflows/ios-testflight.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios-testflight.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PROJECT: ios/Golux.xcodeproj
+  SCHEME: Golux
+  TEAM_ID: 77LZWATM28
+  BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.golux.app' }}
+
+jobs:
+  test:
+    name: 编译与单元测试
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择 Xcode
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+        run: |
+          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
+          xcodebuild -version
+
+      - name: 选择 iPhone 模拟器
+        id: sim
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          def ver(runtime):
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          for runtime in sorted(devices, key=ver, reverse=True):
+              phones = [d for d in devices[runtime] if "iOS" in runtime and d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"]); break
+          ')
+          if [ -z "$SIM_ID" ]; then echo "::error::没有可用的 iPhone 模拟器"; xcrun simctl list devices available; exit 1; fi
+          xcrun simctl list devices | grep "$SIM_ID"
+          echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
+
+      - name: xcodebuild test（GoluxTests）
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
+            -resultBundlePath "$RUNNER_TEMP/GoluxTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/xcodebuild-test.log"
+
+      - name: 上传测试结果
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: |
+            ${{ runner.temp }}/GoluxTests.xcresult
+            ${{ runner.temp }}/xcodebuild-test.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  testflight:
+    name: 打包上传 TestFlight
+    needs: test
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.upload) ||
+      (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: 检查 App Store Connect Secrets
+        id: asc
+        run: |
+          missing=""
+          [ -n "$ASC_KEY_ID" ]    || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ]    || missing="$missing ASC_KEY_P8"
+          if [ -n "$missing" ]; then
+            echo "::warning title=跳过 TestFlight 上传::缺少 GitHub Secrets:$missing。请在 Settings → Secrets and variables → Actions 添加后重新运行。"
+            echo "### TestFlight 上传已跳过" >> "$GITHUB_STEP_SUMMARY"
+            echo "缺少 Secrets:$missing（编译与单元测试已通过）。" >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Secrets 已配置（内容不输出）。"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.asc.outputs.ready == 'true'
+
+      - name: 选择 Xcode
+        if: steps.asc.outputs.ready == 'true'
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+        run: |
+          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
+          xcodebuild -version
+
+      - name: 写入 API Key（临时文件）
+        if: steps.asc.outputs.ready == 'true'
+        run: |
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+          mkdir -p "$(dirname "$KEY_PATH")"
+          if printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_PATH"
+          fi
+          grep -q "BEGIN PRIVATE KEY" "$KEY_PATH" || { echo "::error::ASC_KEY_P8 不是有效的 .p8 内容（原文或 base64）"; exit 1; }
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Build number
+        if: steps.asc.outputs.ready == 'true'
+        env:
+          OFFSET: ${{ vars.IOS_BUILD_NUMBER_OFFSET || '0' }}
+        run: |
+          BUILD_NUMBER=$(( ${{ github.run_number }} + OFFSET ))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "Bundle ID: $BUNDLE_ID · build number: $BUILD_NUMBER"
+
+      - name: xcodebuild archive
+        if: steps.asc.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Golux.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            GOLUX_BUNDLE_ID="$BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: 导出并上传 TestFlight
+        if: steps.asc.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Golux.xcarchive" \
+            -exportOptionsPlist ios/ci/ExportOptions.plist \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "### 已上传 TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "Bundle ID \`$BUNDLE_ID\` · build \`$BUILD_NUMBER\`（App Store Connect 处理完成后出现在 TestFlight）" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 删除临时 API Key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
