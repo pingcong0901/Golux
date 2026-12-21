@@ -36,7 +36,7 @@ private struct ConversationRow: View {
                     Text(Format.short(last?.time ?? conversation.time)).font(.caption2).foregroundStyle(G.secondaryLabel)
                 }
                 HStack {
-                    Text(last?.text ?? conversation.preview).font(.footnote).foregroundStyle(G.secondaryLabel).lineLimit(1)
+                    Text(last?.displayText ?? conversation.preview).font(.footnote).foregroundStyle(G.secondaryLabel).lineLimit(1)
                     Spacer()
                     if conversation.unread > 0 && last == nil {
                         Text("\(conversation.unread)")
@@ -66,7 +66,7 @@ struct ChatView: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     Bubble(text: conversation.preview, fromMe: false, time: conversation.time)
-                    ForEach(messages) { m in Bubble(text: m.text, fromMe: m.fromMe, time: m.time).id(m.id) }
+                    ForEach(messages) { m in Bubble(text: m.displayText, fromMe: m.fromMe, time: m.time).id(m.id) }
                 }
                 .padding(16)
             }
@@ -97,7 +97,7 @@ struct ChatView: View {
     private func send() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        store.send(t, in: conversation.id)
+        store.send(t, in: conversation.id, isSystem: conversation.isSystem)
         text = ""
     }
 }

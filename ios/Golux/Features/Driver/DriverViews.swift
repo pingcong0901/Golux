@@ -110,6 +110,8 @@ struct DriverOrdersView: View {
 struct DriverFinanceView: View {
     @Environment(GoluxStore.self) private var store
     @State private var showWithdrawn = false
+    @State private var confirmWithdraw = false
+    @State private var confirmAmount = 0.0
 
     var body: some View {
         let tx = store.transactions
@@ -125,10 +127,7 @@ struct DriverFinanceView: View {
                     HStack {
                         Text(store.meDriver.id).font(.system(size: 12, design: .monospaced)).foregroundStyle(G.onPrimary.opacity(0.5))
                         Spacer()
-                        Button(L("withdraw")) {
-                            withAnimation { store.withdraw(store.balance) }
-                            showWithdrawn = true
-                        }
+                        Button(L("withdraw")) { confirmAmount = store.balance; confirmWithdraw = true }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(G.label)
                         .padding(.horizontal, 22)
@@ -172,6 +171,19 @@ struct DriverFinanceView: View {
             .padding(G.pagePadding)
         }
         .goluxPage(L("tab_finance"))
-        .alert(L("withdraw_submitted"), isPresented: $showWithdrawn) { Button("OK") {} }
+        .alert(L("withdraw"), isPresented: $confirmWithdraw) {
+            Button(L("confirm")) {
+                withAnimation { store.withdraw(confirmAmount) }
+                showWithdrawn = true
+            }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            Text(L("withdraw_confirm", Format.money(confirmAmount)))
+        }
+        .alert(L("withdraw_success"), isPresented: $showWithdrawn) {
+            Button(L("ok")) {}
+        } message: {
+            Text(L("withdraw_success_desc", Format.money(confirmAmount)))
+        }
     }
 }

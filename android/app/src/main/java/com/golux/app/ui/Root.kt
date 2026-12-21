@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,11 +78,15 @@ import com.golux.app.ui.common.BookingScreen
 import com.golux.app.ui.common.ChatScreen
 import com.golux.app.ui.common.MessagesScreen
 import com.golux.app.ui.common.OrderDetailScreen
+import com.golux.app.ui.common.MeInfoScreen
+import com.golux.app.ui.common.MePage
 import com.golux.app.ui.common.ProfileScreen
 import com.golux.app.ui.company.CompanyHome
 import com.golux.app.ui.company.CompanyLocation
 import com.golux.app.ui.company.CompanyOrders
+import com.golux.app.ui.common.DemoNote
 import com.golux.app.ui.components.CapsuleButton
+import com.golux.app.ui.components.Pill
 import com.golux.app.ui.components.CircleIconButton
 import com.golux.app.ui.customer.CustomerAttractions
 import com.golux.app.ui.customer.CustomerHome
@@ -99,6 +105,8 @@ sealed interface Route {
     data class Chat(val conversationId: String, val title: String) : Route
     data class AttractionDetail(val key: String) : Route
     data class Booking(val serviceIndex: Int, val attractionKey: String? = null) : Route
+    /** 「我」页的演示内容页：通知 / 隐私 / 帮助 / 关于。 */
+    data class InfoPage(val page: MePage) : Route
 }
 
 class Navigator {
@@ -139,14 +147,18 @@ fun WelcomeScreen() {
             CircleIconButton(Icons.Rounded.Language, { showLanguage = true }, Modifier.align(Alignment.CenterEnd), size = 36.dp, iconSize = 18.dp)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Spacer(Modifier.height(40.dp))
-            Box(Modifier.size(72.dp).clip(CircleShape).background(G.primary), contentAlignment = Alignment.Center) {
-                Text("G", color = G.gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            }
             Spacer(Modifier.height(24.dp))
-            Text("Golux", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = G.label, letterSpacing = (-1).sp)
+            Image(painterResource(R.drawable.brand_mark), null, Modifier.size(72.dp))
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Golux", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = G.label, letterSpacing = (-1).sp)
+                Spacer(Modifier.width(10.dp))
+                Pill(stringResource(R.string.demo_badge), G.gold)
+            }
             Text(stringResource(R.string.welcome_tagline), style = G.body.copy(color = G.secondaryLabel))
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(14.dp))
+            DemoNote(stringResource(R.string.demo_notice))
+            Spacer(Modifier.height(28.dp))
             Text(stringResource(R.string.choose_role), style = G.footnote)
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -277,6 +289,7 @@ private fun RouteContent(route: Route) = when (route) {
     is Route.Chat -> ChatScreen(route.conversationId, route.title)
     is Route.AttractionDetail -> AttractionDetailScreen(route.key)
     is Route.Booking -> BookingScreen(route.serviceIndex, route.attractionKey)
+    is Route.InfoPage -> MeInfoScreen(route.page)
 }
 
 @Composable

@@ -74,16 +74,16 @@ struct AttractionCard: View {
     var body: some View {
         NavigationLink(value: AppRoute.attraction(attraction.key)) {
             VStack(alignment: .leading, spacing: 2) {
-                RoundedRectangle(cornerRadius: G.cardRadius, style: .continuous)
-                    .fill(attraction.gradient)
+                AttractionArt(attraction: attraction)
                     .aspectRatio(0.85, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: G.cardRadius, style: .continuous))
                     .overlay(alignment: .topLeading) { Pill(text: L(attraction.regionKey), color: .white).padding(12) }
                     .overlay(alignment: .topTrailing) {
                         Label(String(format: "%.1f", attraction.rating), systemImage: "star.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(.white.opacity(0.2), in: Capsule())
+                            .background(.black.opacity(0.3), in: Capsule())
                             .padding(12)
                     }
                     .padding(.bottom, 8)

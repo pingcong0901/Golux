@@ -54,7 +54,7 @@ import com.golux.app.core.ServiceType
 import com.golux.app.ui.LocalNav
 import com.golux.app.ui.Route
 import com.golux.app.ui.common.OrderRow
-import com.golux.app.ui.common.brush
+import com.golux.app.ui.common.AttractionImage
 import com.golux.app.ui.components.CircleAction
 import com.golux.app.ui.components.EmptyState
 import com.golux.app.ui.components.Pill
@@ -120,10 +120,11 @@ fun CustomerHome() {
 @Composable
 private fun AttractionCard(a: Attraction, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.85f).clip(G.cardShape).background(a.brush())) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.85f).clip(G.cardShape)) {
+            AttractionImage(a, Modifier.matchParentSize())
             Pill(stringResource(a.region), Color.White, Modifier.align(Alignment.TopStart).padding(12.dp))
             Row(
-                Modifier.align(Alignment.TopEnd).padding(12.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))
+                Modifier.align(Alignment.TopEnd).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

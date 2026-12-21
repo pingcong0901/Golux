@@ -1,6 +1,20 @@
 package com.golux.app.ui.company
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material3.Icon
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.golux.app.BuildConfig
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,16 +166,21 @@ fun CompanyLocation() {
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(center, 12f) }
     val scope = rememberCoroutineScope()
 
+    val hasMap = BuildConfig.HAS_MAPS_KEY
+
     fun focus(d: Driver) {
         selected = d.id
-        scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(LatLng(d.lat, d.lng), 14f)) }
+        if (hasMap) scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(LatLng(d.lat, d.lng), 14f)) }
     }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.tab_location))
         Box(Modifier.weight(1f)) {
-            // Native Google Map. Requires MAPS_API_KEY in local.properties; without it the map renders blank.
-            GoogleMap(
+            // Native Google Map when MAPS_API_KEY is set in local.properties; otherwise a local schematic
+            // map so the demo never shows a blank page.
+            if (!hasMap) {
+                SchematicMap(drivers, selected) { focus(it) }
+            } else GoogleMap(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = camera,
                 properties = MapProperties(),
@@ -178,7 +197,7 @@ fun CompanyLocation() {
                     )
                 }
             }
-            CircleIconButton(
+            if (hasMap) CircleIconButton(
                 Icons.Rounded.MyLocation, { scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(center, 12f)) } },
                 Modifier.align(Alignment.TopEnd).padding(16.dp), background = G.background,
             )
@@ -210,4 +229,73 @@ private fun DriverChip(d: Driver, selected: Boolean, onClick: () -> Unit) {
             Text("$status · ${d.plate}", color = if (selected) G.onPrimary.copy(alpha = 0.7f) else G.secondaryLabel, style = G.caption)
         }
     }
+}
+
+/**
+ * Offline stand-in for Google Maps: a stylised city grid with each driver plotted from their
+ * lat/lng (relative positions are real, the background is illustrative).
+ */
+@Composable
+private fun SchematicMap(drivers: List<Driver>, selected: String?, onSelect: (Driver) -> Unit) {
+    val measurer = rememberTextMeasurer()
+    val label = G.caption.copy(color = G.label, fontWeight = FontWeight.SemiBold)
+    val minLat = drivers.minOfOrNull { it.lat } ?: 0.0
+    val maxLat = drivers.maxOfOrNull { it.lat } ?: 1.0
+    val minLng = drivers.minOfOrNull { it.lng } ?: 0.0
+    val maxLng = drivers.maxOfOrNull { it.lng } ?: 1.0
+    Box(Modifier.fillMaxSize().background(Color(0xFFF2EFE9))) {
+        Canvas(
+            Modifier.fillMaxSize().pointerInput(drivers) {
+                detectTapGestures { tap ->
+                    drivers.minByOrNull { d -> (position(d, size.width.toFloat(), size.height.toFloat(), minLat, maxLat, minLng, maxLng) - tap).getDistance() }
+                        ?.let(onSelect)
+                }
+            },
+        ) {
+            val w = size.width
+            val h = size.height
+            // park + river + roads
+            drawRoundRect(Color(0xFFDDEBD3), Offset(w * 0.08f, h * 0.12f), Size(w * 0.28f, h * 0.18f), CornerRadius(24f))
+            drawRoundRect(Color(0xFFDDEBD3), Offset(w * 0.62f, h * 0.55f), Size(w * 0.26f, h * 0.14f), CornerRadius(24f))
+            val river = Path().apply {
+                moveTo(-20f, h * 0.35f)
+                cubicTo(w * 0.3f, h * 0.25f, w * 0.45f, h * 0.65f, w + 20f, h * 0.5f)
+            }
+            drawPath(river, Color(0xFFBFD9EA), style = Stroke(width = 28f, cap = StrokeCap.Round))
+            for (i in 1..5) {
+                val y = h * i / 6f
+                drawLine(Color.White, Offset(0f, y), Offset(w, y + (i % 2) * 30f), strokeWidth = if (i == 3) 14f else 7f)
+            }
+            for (i in 1..4) {
+                val x = w * i / 5f
+                drawLine(Color.White, Offset(x, 0f), Offset(x - (i % 2) * 40f, h), strokeWidth = if (i == 2) 14f else 7f)
+            }
+            drawLine(Color(0xFFF6D58E), Offset(0f, h * 0.85f), Offset(w, h * 0.1f), strokeWidth = 12f)
+            drivers.forEach { d ->
+                val p = position(d, w, h, minLat, maxLat, minLng, maxLng)
+                val sel = d.id == selected
+                drawCircle(Color.Black.copy(alpha = 0.12f), radius = if (sel) 26f else 20f, center = p + Offset(0f, 4f))
+                drawCircle(Color.White, radius = if (sel) 26f else 20f, center = p)
+                drawCircle(d.statusColor(), radius = if (sel) 20f else 15f, center = p)
+                val text = measurer.measure(d.name.substringBefore(" "), label)
+                drawText(text, topLeft = p + Offset(-text.size.width / 2f, 30f))
+            }
+        }
+        Row(
+            Modifier.align(Alignment.TopStart).padding(16.dp).clip(CircleShape).background(G.background)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Map, null, tint = G.gold, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.map_offline_note), style = G.caption.copy(color = G.label))
+        }
+    }
+}
+
+/** Projects a driver into the canvas, keeping a margin so dots never touch the edges or the chips. */
+private fun position(d: Driver, w: Float, h: Float, minLat: Double, maxLat: Double, minLng: Double, maxLng: Double): Offset {
+    val fx = if (maxLng > minLng) ((d.lng - minLng) / (maxLng - minLng)).toFloat() else 0.5f
+    val fy = if (maxLat > minLat) ((maxLat - d.lat) / (maxLat - minLat)).toFloat() else 0.5f
+    return Offset(w * (0.15f + 0.7f * fx), h * (0.18f + 0.5f * fy))
 }

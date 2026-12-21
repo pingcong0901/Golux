@@ -65,6 +65,15 @@ enum Format {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.language.locale))
     }
 
+    /// Booking time chips: "17:45" or "22/12 09:00".
+    static func timeLabel(_ date: Date, withDate: Bool) -> String {
+        let locale = Localizer.shared.language.locale
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+        guard withDate else { return time }
+        let c = Calendar.current.dateComponents([.day, .month], from: date)
+        return "\(c.day ?? 0)/\(c.month ?? 0) \(time)"
+    }
+
     static func short(_ date: Date) -> String {
         let style: Date.FormatStyle = abs(date.timeIntervalSinceNow) < 86_400
             ? Date.FormatStyle(date: .omitted, time: .shortened)

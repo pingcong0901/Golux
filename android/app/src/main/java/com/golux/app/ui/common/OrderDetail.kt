@@ -74,8 +74,10 @@ fun OrderDetailScreen(orderId: String) {
             }
             Card {
                 KeyValue(stringResource(R.string.time), dateTime(order.timeMillis))
+                KeyValue(stringResource(R.string.vehicle_class), stringResource(order.vehicle.title))
                 KeyValue(stringResource(R.string.passengers), "${order.passengers}")
                 KeyValue(stringResource(R.string.price), money(order.price))
+                order.payment?.let { KeyValue(stringResource(R.string.payment_method), "${stringResource(it.title)} · ${stringResource(R.string.paid_demo)}") }
             }
             PartyCard(stringResource(R.string.role_customer), GoluxStore.customer(order.customerId)?.name, order.customerId)
             val driver = GoluxStore.driver(order.driverId)

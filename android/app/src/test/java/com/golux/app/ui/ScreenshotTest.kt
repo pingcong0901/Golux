@@ -8,15 +8,26 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.golux.app.R
+import com.golux.app.core.ChatMessage
 import com.golux.app.core.GoluxStore
 import com.golux.app.core.Role
 import com.golux.app.ui.admin.AdminHome
+import com.golux.app.ui.admin.AdminOrders
 import com.golux.app.ui.admin.AdminUsers
+import com.golux.app.ui.common.AttractionDetailScreen
 import com.golux.app.ui.common.BookingScreen
+import com.golux.app.ui.common.ChatScreen
+import com.golux.app.ui.common.MeInfoScreen
+import com.golux.app.ui.common.MePage
 import com.golux.app.ui.common.MessagesScreen
 import com.golux.app.ui.common.OrderDetailScreen
 import com.golux.app.ui.common.ProfileScreen
+import com.golux.app.ui.common.STEP_DONE
+import com.golux.app.ui.common.STEP_PAY
 import com.golux.app.ui.company.CompanyHome
+import com.golux.app.ui.company.CompanyLocation
+import com.golux.app.ui.company.CompanyOrders
 import com.golux.app.ui.customer.CustomerAttractions
 import com.golux.app.ui.customer.CustomerHome
 import com.golux.app.ui.customer.CustomerTrips
@@ -25,15 +36,24 @@ import com.golux.app.ui.driver.DriverHome
 import com.golux.app.ui.driver.DriverOrders
 import com.golux.app.ui.theme.G
 import com.golux.app.ui.theme.GoluxTheme
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
-/** Renders key screens on the JVM (no emulator needed): ./gradlew :app:recordPaparazziDebug */
-class ScreenshotTest {
+/**
+ * Renders the demo screens on the JVM (no emulator needed): ./gradlew :app:recordPaparazziDebug
+ * Chinese renders every screen; English and Malay render a representative set, Malay also on a
+ * small 360dp-wide phone to catch long-text overflow. Copy results to docs/screenshots/.
+ */
+abstract class ScreenshotBase(device: DeviceConfig) {
     @get:Rule
-    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6.copy(locale = "zh-rCN"), maxPercentDifference = 0.1)
+    val paparazzi = Paparazzi(deviceConfig = device, maxPercentDifference = 0.1)
 
-    private fun shot(role: Role, name: String, content: @Composable () -> Unit) = paparazzi.snapshot(name) {
+    @Before fun resetData() = GoluxStore.resetDemo()
+
+    protected fun shot(role: Role, name: String, content: @Composable () -> Unit) = paparazzi.snapshot(name) {
         GoluxTheme {
             CompositionLocalProvider(LocalRole provides role, LocalNav provides Navigator()) {
                 Box(Modifier.fillMaxSize().background(G.background)) { content() }
@@ -41,19 +61,68 @@ class ScreenshotTest {
         }
     }
 
+    protected fun chatWithReply() {
+        GoluxStore.chats["c1"] = listOf(
+            ChatMessage(true, "Hi Ahmad, I'm at Door 4.", System.currentTimeMillis()),
+            ChatMessage(false, "", System.currentTimeMillis(), R.string.reply_2),
+        )
+    }
+}
+
+class ScreenshotTest : ScreenshotBase(DeviceConfig.PIXEL_6.copy(locale = "zh-rCN")) {
     @Test fun welcome() = paparazzi.snapshot("welcome") { GoluxTheme { WelcomeScreen() } }
     @Test fun customerShell() = paparazzi.snapshot("customer_shell") { GoluxTheme { RoleShell(Role.CUSTOMER) } }
-    @Test fun driverHome() = shot(Role.DRIVER, "driver_home") { DriverHome() }
-    @Test fun driverOrders() = shot(Role.DRIVER, "driver_orders") { DriverOrders() }
-    @Test fun driverFinance() = shot(Role.DRIVER, "driver_finance") { DriverFinance() }
-    @Test fun companyHome() = shot(Role.COMPANY, "company_home") { CompanyHome() }
     @Test fun customerHome() = shot(Role.CUSTOMER, "customer_home") { CustomerHome() }
     @Test fun customerAttractions() = shot(Role.CUSTOMER, "customer_attractions") { CustomerAttractions() }
-    @Test fun customerTrips() = shot(Role.CUSTOMER, "customer_trips") { CustomerTrips() }
+    @Test fun attractionDetail() = shot(Role.CUSTOMER, "attraction_detail") { AttractionDetailScreen("georgetown") }
     @Test fun booking() = shot(Role.CUSTOMER, "booking") { BookingScreen(0, null) }
+    @Test fun bookingPay() = shot(Role.CUSTOMER, "booking_pay") { BookingScreen(0, null, STEP_PAY) }
+    @Test fun bookingDone() = shot(Role.CUSTOMER, "booking_done") { BookingScreen(0, null, STEP_DONE) }
+    @Test fun customerTrips() = shot(Role.CUSTOMER, "customer_trips") { CustomerTrips() }
+    @Test fun customerOrderDetail() = shot(Role.CUSTOMER, "customer_order_detail") { OrderDetailScreen(GoluxStore.orders[0].id) }
+    @Test fun chat() { chatWithReply(); shot(Role.CUSTOMER, "chat") { ChatScreen("c1", GoluxStore.drivers[0].name) } }
+    @Test fun companyHome() = shot(Role.COMPANY, "company_home") { CompanyHome() }
+    @Test fun companyOrders() = shot(Role.COMPANY, "company_orders") { CompanyOrders() }
+    @Test fun companyLocation() = shot(Role.COMPANY, "company_location") { CompanyLocation() }
+    @Test fun driverHome() = shot(Role.DRIVER, "driver_home") { DriverHome() }
+    @Test fun driverOrders() = shot(Role.DRIVER, "driver_orders") { DriverOrders() }
+    @Test fun orderDetail() = shot(Role.DRIVER, "order_detail") { OrderDetailScreen(GoluxStore.orders[0].id) }
+    @Test fun driverFinance() = shot(Role.DRIVER, "driver_finance") { DriverFinance() }
     @Test fun adminHome() = shot(Role.ADMIN, "admin_home") { AdminHome() }
+    @Test fun adminOrders() = shot(Role.ADMIN, "admin_orders") { AdminOrders() }
     @Test fun adminUsers() = shot(Role.ADMIN, "admin_users") { AdminUsers() }
     @Test fun messages() = shot(Role.DRIVER, "messages") { MessagesScreen() }
     @Test fun profile() = shot(Role.DRIVER, "profile") { ProfileScreen() }
-    @Test fun orderDetail() = shot(Role.DRIVER, "order_detail") { OrderDetailScreen(GoluxStore.orders[0].id) }
+    @Test fun meNotifications() = shot(Role.CUSTOMER, "me_notifications") { MeInfoScreen(MePage.NOTIFICATIONS) }
+    @Test fun mePrivacy() = shot(Role.CUSTOMER, "me_privacy") { MeInfoScreen(MePage.PRIVACY) }
+    @Test fun meHelp() = shot(Role.CUSTOMER, "me_help") { MeInfoScreen(MePage.HELP) }
+    @Test fun meAbout() = shot(Role.CUSTOMER, "me_about") { MeInfoScreen(MePage.ABOUT) }
+}
+
+/** Representative pages in English and Malay (Malay also on a small phone). */
+@RunWith(Parameterized::class)
+class LocaleScreenshotTest(private val tag: String, device: DeviceConfig) : ScreenshotBase(device) {
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "{0}")
+        fun devices() = listOf(
+            arrayOf("en", DeviceConfig.PIXEL_6.copy(locale = "en")),
+            arrayOf("ms", DeviceConfig.PIXEL_6.copy(locale = "ms")),
+            arrayOf("ms_small", DeviceConfig.NEXUS_5.copy(locale = "ms")),
+        )
+    }
+
+    @Test fun welcome() = paparazzi.snapshot("${tag}_welcome") { GoluxTheme { WelcomeScreen() } }
+    @Test fun customerHome() = shot(Role.CUSTOMER, "${tag}_customer_home") { CustomerHome() }
+    @Test fun booking() = shot(Role.CUSTOMER, "${tag}_booking") { BookingScreen(0, null) }
+    @Test fun bookingPay() = shot(Role.CUSTOMER, "${tag}_booking_pay") { BookingScreen(0, null, STEP_PAY) }
+    @Test fun orderDetail() = shot(Role.CUSTOMER, "${tag}_order_detail") { OrderDetailScreen(GoluxStore.orders[0].id) }
+    @Test fun chat() { chatWithReply(); shot(Role.CUSTOMER, "${tag}_chat") { ChatScreen("c1", GoluxStore.drivers[0].name) } }
+    @Test fun companyLocation() = shot(Role.COMPANY, "${tag}_company_location") { CompanyLocation() }
+    @Test fun driverHome() = shot(Role.DRIVER, "${tag}_driver_home") { DriverHome() }
+    @Test fun driverFinance() = shot(Role.DRIVER, "${tag}_driver_finance") { DriverFinance() }
+    @Test fun adminHome() = shot(Role.ADMIN, "${tag}_admin_home") { AdminHome() }
+    @Test fun adminUsers() = shot(Role.ADMIN, "${tag}_admin_users") { AdminUsers() }
+    @Test fun profile() = shot(Role.CUSTOMER, "${tag}_profile") { ProfileScreen() }
+    @Test fun meHelp() = shot(Role.CUSTOMER, "${tag}_me_help") { MeInfoScreen(MePage.HELP) }
 }
