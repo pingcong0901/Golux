@@ -2,53 +2,81 @@ import Foundation
 import Observation
 
 /// In-memory, observable app state seeded with demo data (mirrors Android GoluxStore.kt).
+///
+/// Demo rules (GOLUX-DEMO-001):
+/// - Everything is fictional and fixed: IDs come from `GoluxID.demo`, phone numbers are
+///   obviously fake, so every launch shows the same content (times are relative to launch).
+/// - All four roles read the same arrays, so an order booked as a customer shows up for the
+///   company (未指派) and the driver (新订单) in the same process.
+/// - `resetDemo()` restores the initial state.
+///
 /// Replace the mutating functions with API calls once the backend is ready.
 @Observable
 final class GoluxStore {
     static let shared = GoluxStore()
 
     private static let hour: TimeInterval = 3600
-    private let now = Date()
+    private static let openingBalance = 1_284.60
+    static let autoReplyDelay: TimeInterval = 1.2
+
+    private var now = Date()
 
     // MARK: Accounts
-    let admin = Admin(id: GoluxID.generate(.admin), name: "Golux Admin")
-    var companies: [Company]
-    var customers: [Customer]
-    var drivers: [Driver]
+    let admin = Admin(id: GoluxID.demo(.admin, 1), name: "Golux Admin")
+    var companies: [Company] = []
+    var customers: [Customer] = []
+    var drivers: [Driver] = []
     var orders: [Order] = []
     var transactions: [Transaction] = []
-    var driverOnline = true
     var chats: [String: [ChatMessage]] = [:]
+    /// Bumped by `resetDemo()`; pending auto-replies from before the reset are dropped.
+    private(set) var generation = 0
     private var declined = Set<String>()
     private var txSeq = 1000
+    private var balanceOffset = 0.0
 
     var me: Customer { customers[0] }
     var meDriver: Driver { drivers[0] }
     var meCompany: Company { companies[0] }
 
-    private init() {
+    private init() { seed() }
+
+    /// Restores the initial demo data (「我」→「重置演示数据」).
+    func resetDemo() {
+        generation += 1
+        seed()
+    }
+
+    private func seed() {
+        now = Date()
+        declined = []
+        chats = [:]
+        txSeq = 1000
         companies = [
-            Company(id: GoluxID.generate(.company), name: "Golux Premium Fleet", city: "Kuala Lumpur", verification: .verified),
-            Company(id: GoluxID.generate(.company), name: "Penang Elite Transport", city: "George Town", verification: .verified),
-            Company(id: GoluxID.generate(.company), name: "Skyline Chauffeur", city: "Johor Bahru", verification: .pending),
+            Company(id: GoluxID.demo(.company, 1), name: "Golux Premium Fleet", city: "Kuala Lumpur", verification: .verified),
+            Company(id: GoluxID.demo(.company, 2), name: "Pinang Pearl Limo", city: "George Town", verification: .verified),
+            Company(id: GoluxID.demo(.company, 3), name: "Selatan Star Chauffeur", city: "Johor Bahru", verification: .pending),
         ]
+        // Fictional people; phone numbers use the 000 block (not real subscribers).
         customers = [
-            Customer(id: GoluxID.generate(.customer), name: "Sarah Wong", phone: "+60 12-388 1024"),
-            Customer(id: GoluxID.generate(.customer), name: "Daniel Lee", phone: "+60 16-772 5310"),
-            Customer(id: GoluxID.generate(.customer), name: "Nur Aisyah", phone: "+60 13-204 8876"),
-            Customer(id: GoluxID.generate(.customer), name: "James Carter", phone: "+44 7700 900461"),
+            Customer(id: GoluxID.demo(.customer, 1), name: "Sarah Wong", phone: "+60 12-000 0101"),
+            Customer(id: GoluxID.demo(.customer, 2), name: "Daniel Lee", phone: "+60 12-000 0102"),
+            Customer(id: GoluxID.demo(.customer, 3), name: "Nur Aisyah", phone: "+60 12-000 0103"),
+            Customer(id: GoluxID.demo(.customer, 4), name: "James Carter", phone: "+44 7700 900461"),
         ]
         let c = companies
+        var seq = 0
         func d(_ name: String, _ vehicle: String, _ plate: String, _ rating: Double, _ online: Bool, _ onTrip: Bool,
                _ lat: Double, _ lng: Double, _ co: Int, _ v: Verification = .verified) -> Driver {
-            Driver(id: GoluxID.generate(.driver), name: name, phone: "+60 1\(Int.random(in: 10_000_000...99_999_999))",
-                   companyID: c[co].id, vehicle: vehicle, plate: plate, rating: rating, online: online, onTrip: onTrip,
-                   lat: lat, lng: lng, verification: v)
+            seq += 1
+            return Driver(id: GoluxID.demo(.driver, seq), name: name, phone: String(format: "+60 12-000 %04d", 200 + seq),
+                          companyID: c[co].id, vehicle: vehicle, plate: plate, rating: rating, online: online, onTrip: onTrip,
+                          lat: lat, lng: lng, verification: v)
         }
         drivers = [
             d("Ahmad Faiz", "Toyota Alphard", "VAA 8821", 4.96, true, false, 3.1579, 101.7116, 0),
             d("Lim Wei Jie", "Mercedes-Benz V-Class", "WD 3388 G", 4.92, true, true, 3.1390, 101.6869, 0),
-            d("Rajesh Kumar", "BMW 5 Series", "VEX 520", 4.88, true, false, 3.1185, 101.6773, 0),
+            d("Rajesh Kumar", "BMW 7 Series", "VEX 520", 4.88, true, false, 3.1185, 101.6773, 0),
             d("Tan Mei Ling", "Toyota Vellfire", "PKL 6168", 4.97, false, false, 3.1478, 101.6953, 0),
             d("Hafiz Rahman", "Mercedes-Benz S-Class", "PJ 9", 4.99, true, true, 5.4141, 100.3288, 1),
             d("Chong Kai Xiang", "Hyundai Staria", "JQA 2207", 0, false, false, 1.4927, 103.7414, 2, .pending),
@@ -57,22 +85,25 @@ final class GoluxStore {
     }
 
     private func seedOrders() {
+        var seq = 0
         func o(_ cu: Int, _ dr: Int?, _ t: ServiceType, _ from: String, _ to: String, _ inHours: Double,
-               _ pax: Int, _ price: Double, _ s: OrderStatus, co: Int = 0) -> Order {
-            Order(id: GoluxID.generate(.order), customerID: customers[cu].id, companyID: companies[co].id,
-                  driverID: dr.map { drivers[$0].id }, type: t, pickup: from, dropoff: to,
-                  time: now.addingTimeInterval(inHours * Self.hour), passengers: pax, price: price, status: s)
+               _ pax: Int, _ price: Double, _ s: OrderStatus, _ v: VehicleClass = .sedan, co: Int = 0) -> Order {
+            seq += 1
+            return Order(id: GoluxID.demo(.order, seq), customerID: customers[cu].id, companyID: companies[co].id,
+                         driverID: dr.map { drivers[$0].id }, type: t, pickup: from, dropoff: to,
+                         time: now.addingTimeInterval(inHours * Self.hour), passengers: pax, price: price, status: s,
+                         vehicle: v, payment: .card)
         }
         orders = [
-            o(0, nil, .airport, "KLIA Terminal 1", "Four Seasons Hotel KL", 1.5, 2, 168, .pending),
-            o(1, nil, .charter, "The Ritz-Carlton KL", "Genting Highlands", 3, 4, 520, .pending),
-            o(2, 0, .attraction, "Bukit Bintang", "Batu Caves", 0.5, 3, 230, .accepted),
-            o(3, 1, .airport, "Mandarin Oriental KL", "KLIA Terminal 1", -0.3, 1, 158, .ongoing),
+            o(0, nil, .airport, "KLIA Terminal 1", "Four Seasons Hotel Kuala Lumpur", 1.5, 2, 168, .pending),
+            o(1, nil, .charter, "The Ritz-Carlton, Kuala Lumpur", "Genting Highlands", 3, 4, 624, .pending, .mpv),
+            o(2, 0, .attraction, "Pavilion Kuala Lumpur", "Batu Caves", 0.5, 3, 230, .accepted, .mpv),
+            o(3, 1, .airport, "Mandarin Oriental, Kuala Lumpur", "KLIA Terminal 1", -0.3, 1, 158, .ongoing),
             o(0, 0, .intercity, "Kuala Lumpur", "Melaka", -5, 2, 420, .completed),
             o(1, 0, .airport, "KLIA2", "Pavilion Residences", -50, 2, 148, .completed),
-            o(2, 2, .charter, "Mid Valley", "Putrajaya", -75, 4, 380, .completed),
-            o(3, nil, .airport, "Sunway Pyramid", "KLIA Terminal 1", -100, 1, 138, .cancelled),
-            o(0, 4, .attraction, "Penang Airport", "George Town", 48, 2, 260, .accepted, co: 1),
+            o(2, 2, .charter, "Mid Valley Megamall", "Putrajaya", -75, 4, 380, .completed, .mpv),
+            o(3, nil, .airport, "Sunway Resort", "KLIA Terminal 1", -100, 1, 138, .cancelled),
+            o(0, 4, .attraction, "Penang International Airport", "George Town", 48, 2, 260, .accepted, co: 1),
             o(1, 4, .attraction, "Gurney Drive", "Penang Hill", -30, 2, 210, .completed, co: 1),
         ]
         transactions = [
@@ -83,6 +114,7 @@ final class GoluxStore {
             Transaction(id: nextTx(), type: .income, amount: 204, time: now.addingTimeInterval(-96 * Self.hour), orderID: nil),
             Transaction(id: nextTx(), type: .income, amount: 176, time: now.addingTimeInterval(-120 * Self.hour), orderID: nil),
         ]
+        balanceOffset = Self.openingBalance - transactions.reduce(0) { $0 + $1.amount }
     }
 
     private func nextTx() -> String { txSeq += 1; return "TX\(txSeq)" }
@@ -98,7 +130,18 @@ final class GoluxStore {
         change(&orders[i])
     }
 
+    private func updateDriver(_ id: String?, _ change: (inout Driver) -> Void) {
+        guard let i = drivers.firstIndex(where: { $0.id == id }) else { return }
+        change(&drivers[i])
+    }
+
     // MARK: Driver
+    /// The signed-in driver's online switch; also drives the company map / assign list.
+    var driverOnline: Bool {
+        get { meDriver.online }
+        set { updateDriver(meDriver.id) { $0.online = newValue } }
+    }
+
     var driverOrders: [Order] { orders.filter { $0.driverID == meDriver.id } }
     var driverRequests: [Order] {
         orders.filter { $0.status == .pending && $0.driverID == nil && $0.companyID == meDriver.companyID && !declined.contains($0.id) }
@@ -106,20 +149,35 @@ final class GoluxStore {
 
     func accept(_ id: String) { update(id) { $0.driverID = meDriver.id; $0.status = .accepted } }
     func decline(_ id: String) { declined.insert(id) }
-    func startTrip(_ id: String) { update(id) { $0.status = .ongoing } }
-    func cancel(_ id: String) { update(id) { $0.status = .cancelled } }
+
+    func startTrip(_ id: String) {
+        update(id) { $0.status = .ongoing }
+        updateDriver(order(id)?.driverID) { $0.onTrip = true }
+    }
+
+    func cancel(_ id: String) {
+        guard let o = order(id) else { return }
+        update(id) { $0.status = .cancelled }
+        if o.status == .ongoing { updateDriver(o.driverID) { $0.onTrip = false } }
+    }
 
     func completeTrip(_ id: String) {
+        guard let o = order(id), o.status != .completed else { return }
         update(id) { $0.status = .completed }
-        if let o = order(id) {
-            transactions.insert(Transaction(id: nextTx(), type: .income, amount: o.price * 0.8, time: Date(), orderID: o.id), at: 0)
+        updateDriver(o.driverID) { $0.onTrip = false }
+        if o.driverID == meDriver.id {
+            transactions.insert(Transaction(id: nextTx(), type: .income, amount: Self.driverShare(o.price), time: Date(), orderID: o.id), at: 0)
         }
     }
 
+    /// Driver keeps 80% of the fare (demo rule).
+    static func driverShare(_ price: Double) -> Double { (price * 0.8 * 100).rounded() / 100 }
+
     // MARK: Finance
-    var balance: Double { 1_284.60 + transactions.prefix(transactions.count - 6).reduce(0) { $0 + $1.amount } }
+    var balance: Double { ((balanceOffset + transactions.reduce(0) { $0 + $1.amount }) * 100).rounded() / 100 }
 
     func withdraw(_ amount: Double) {
+        guard amount > 0 else { return }
         transactions.insert(Transaction(id: nextTx(), type: .withdraw, amount: -amount, time: Date(), orderID: nil), at: 0)
     }
 
@@ -134,14 +192,35 @@ final class GoluxStore {
     // MARK: Customer
     var customerOrders: [Order] { orders.filter { $0.customerID == me.id } }
 
+    struct Fare {
+        let base: Double
+        let vehicle: Double
+        let passengers: Double
+        var total: Double { base + vehicle + passengers }
+    }
+
+    /// Base × vehicle multiplier + RM 20 for each passenger beyond two (same as Android).
+    func fare(_ type: ServiceType, attraction: Attraction?, vehicle: VehicleClass, passengers: Int) -> Fare {
+        let base = attraction.map { Double($0.priceFrom) } ?? type.basePrice
+        return Fare(base: base, vehicle: (base * (vehicle.multiplier - 1)).rounded(),
+                    passengers: Double(max(0, passengers - 2)) * 20)
+    }
+
     @discardableResult
-    func book(_ type: ServiceType, pickup: String, dropoff: String, inHours: Double, passengers: Int, price: Double) -> Order {
+    func book(_ type: ServiceType, pickup: String, dropoff: String, time: Date, passengers: Int, price: Double,
+              vehicle: VehicleClass, payment: PaymentMethod) -> Order {
         let order = Order(id: GoluxID.generate(.order), customerID: me.id, companyID: meCompany.id, driverID: nil, type: type,
-                          pickup: pickup, dropoff: dropoff, time: Date().addingTimeInterval(inHours * Self.hour),
-                          passengers: passengers, price: price, status: .pending)
+                          pickup: pickup.trimmingCharacters(in: .whitespaces), dropoff: dropoff.trimmingCharacters(in: .whitespaces),
+                          time: time, passengers: passengers, price: price, status: .pending, vehicle: vehicle, payment: payment)
         orders.insert(order, at: 0)
         return order
     }
+
+    /// Quick-pick places on the booking page (proper nouns, not translated).
+    let popularPlaces = [
+        "KLIA Terminal 1", "KLIA2", "Four Seasons Hotel Kuala Lumpur", "The Ritz-Carlton, Kuala Lumpur",
+        "Mandarin Oriental, Kuala Lumpur", "Genting Highlands", "George Town, Penang", "Melaka",
+    ]
 
     let attractions: [Attraction] = [
         Attraction(key: "petronas", regionKey: "region_kl", priceFrom: 120, hours: 3, rating: 4.8, colors: (0x1C2B4A, 0x5B7DB1)),
@@ -200,7 +279,17 @@ final class GoluxStore {
         }
     }
 
-    func send(_ text: String, in conversationID: String) {
+    private static let personReplies = ["reply_1", "reply_2", "reply_3"]
+
+    /// Sends `text` and, after a short delay, adds a demo reply from the other side.
+    func send(_ text: String, in conversationID: String, isSystem: Bool = false) {
         chats[conversationID, default: []].append(ChatMessage(fromMe: true, text: text, time: Date()))
+        let sent = chats[conversationID]?.filter(\.fromMe).count ?? 1
+        let key = isSystem ? "reply_system" : Self.personReplies[(sent - 1) % Self.personReplies.count]
+        let gen = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.autoReplyDelay) { [weak self] in
+            guard let self, gen == self.generation else { return }
+            self.chats[conversationID, default: []].append(ChatMessage(fromMe: false, text: "", time: Date(), textKey: key))
+        }
     }
 }

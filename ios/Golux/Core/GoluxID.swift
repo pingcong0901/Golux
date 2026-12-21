@@ -32,6 +32,17 @@ enum GoluxID {
         }
     }
 
+    /// Fixed, reproducible ID for built-in demo data (same as Android `GoluxId.demo`).
+    /// Same format and check character as `generate`; the time part is pinned to
+    /// 2026-01-01T00:00:00Z and the random part is replaced by `seq`, so demo accounts and
+    /// orders keep the same IDs on every launch and after "Reset demo data".
+    static func demo(_ kind: Kind, _ seq: Int) -> String {
+        let body = encode(demoSeconds, length: 7) + encode(Int64(seq & 0x7FFF), length: 3)
+        return "\(kind.rawValue)-\(body)\(checkChar(kind.rawValue + body))"
+    }
+
+    private static let demoSeconds: Int64 = 31_536_000 // 2026-01-01T00:00:00Z - epochSeconds
+
     static func isValid(_ raw: String) -> Bool {
         let parts = normalize(raw).split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2, Kind(rawValue: parts[0]) != nil else { return false }
