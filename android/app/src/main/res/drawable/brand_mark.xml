@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Welcome-page brand mark: black circle + gold G (same as the app icon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="400" android:viewportHeight="400">
+    <path android:fillColor="#111111" android:pathData="M200,0 A200,200 0 1,1 199.99,0 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#B8935A" android:strokeWidth="44"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M262,152 A92,92 0 1,0 286,218 L206,218" />
+</vector>
