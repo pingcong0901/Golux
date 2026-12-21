@@ -21,7 +21,9 @@ PR: https://github.com/pingcong0901/Golux/pull/4
 - PR 会自动触发 `iOS TestFlight / 编译与单元测试`，结果看 PR 的 Checks。
 - 合并后在 Actions 手动运行 `iOS TestFlight`。Secrets 已配置时，TestFlight 里应出现新 build；没配置时，`testflight` job 会显示跳过提示。
 - 本地已检查：YAML 能解析，内嵌 Python 能编译，plist 和 scheme XML 格式正确。
-- 测试结果：**未测试**。云端会话没有 macOS / Xcode，xcodebuild 的 test / archive / 上传都没运行过；开发会话的代理也看不到 Actions 的运行结果。
+- 测试结果：
+  - **编译与单元测试：通过**。PR #4 上的 `编译与单元测试` check run（id 156979947638，2026-12-21 17:39–17:43 UTC，macos-15）结论为 success，说明 iOS 工程能编译、GoluxTests 全部通过。代理只能看到 check 结论，看不到详细日志。
+  - **archive / 上传 TestFlight：未测试**。PR 事件不会触发这一步，要合并后手动运行，且需要配好 Secrets。
 
 ## Secrets 核查结果
 - **核查不了**：开发会话访问 `repos/.../actions/secrets` 被代理拒绝（HTTP 403），无法确认 `ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8` 是否已经配置。
@@ -32,7 +34,8 @@ PR: https://github.com/pingcong0901/Golux/pull/4
 - 无第三方依赖。工作流只用了 GitHub 官方的 `actions/checkout@v4` 和 `actions/upload-artifact@v4`。
 
 ## 遗留问题
-- 第一次在 macOS 上跑可能暴露 Linux 审读发现不了的编译错误或测试失败。如果 PR 的 Checks 失败，请把日志贴到 Issue 或 PR，我按日志修。
+- 第一次上传如果失败（签名、App 记录、build number 等问题），请把 Actions 日志贴到 Issue，我按日志修。
+- Actions 提示 `actions/checkout@v4`、`upload-artifact@v4` 用的是 Node 20（目前只是 warning），以后可以升级大版本。
 - App Store Connect 上需要先建好对应 Bundle ID 的 App 记录，否则上传会失败。
 - 如果 TestFlight 里已经有手动上传的 build，请把变量 `IOS_BUILD_NUMBER_OFFSET` 设得比现有最大 build number 大，避免编号冲突。
 - `com.golux.app` 是否被占用，要等第一次上传才知道。被占用的话，设置变量 `IOS_BUNDLE_ID=com.stellartechstudio.golux` 后重跑即可。
