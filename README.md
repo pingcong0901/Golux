@@ -34,12 +34,14 @@ cd android
 ./gradlew :app:recordPaparazziDebug   # 在 JVM 上渲染主要页面截图（无需模拟器）
 ```
 
-公司「定位」页使用 Google 地图，请在 `android/local.properties` 加入 `MAPS_API_KEY=你的key`（不要提交到仓库）。
+公司「定位」页使用 Google 地图，请在 `android/local.properties` 加入 `MAPS_API_KEY=你的key`（不要提交到仓库）；没有 key 时显示本地示意地图，不会空白。
 
-Android 页面截图（中文）见 [docs/screenshots](docs/screenshots)。
+Android 页面截图见 [docs/screenshots](docs/screenshots)（中文全量，`android-en-*` 英文、`android-ms-*` 马来文、`android-ms-small-*` 马来文小屏）。
 
 **iOS**：用 Xcode 16 打开 `ios/Golux.xcodeproj`，选择模拟器运行。若打不开，可用 XcodeGen：`brew install xcodegen && cd ios && xcodegen`。
 
 ## 当前状态
 
-界面和交互已完成，数据来自内置演示数据（`GoluxStore`）：接单/拒单、开始/完成行程、提现、公司指派司机、客户预订、平台审核等操作都会实时更新界面。下一步是接入后端（登录、真实订单、推送、支付）。
+**演示版（Demo）**：不连网、不接后端，数据来自内置的固定演示数据（`GoluxStore`，人物与公司均为虚构）。客户预订（车型、费用明细、模拟支付）→ 公司指派 / 司机接单 → 开始 / 完成行程 → 司机收入 → 平台搜索与审核，四个角色在同一台设备上状态一致；「我」→「重置演示数据」可一键恢复。演示脚本见 [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md)。
+
+下一步是接入后端（登录、真实订单、推送、支付）。插画与图标为自制素材，见 [design/art](design/art/README.md)。
