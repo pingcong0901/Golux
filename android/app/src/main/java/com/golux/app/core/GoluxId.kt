@@ -36,6 +36,19 @@ object GoluxId {
         }
     }
 
+    /**
+     * Fixed, reproducible ID for built-in demo data (same on iOS: GoluxID.demo).
+     * Same format and check character as [generate]; the time part is pinned to
+     * 2026-01-01T00:00:00Z and the random part is replaced by [seq], so demo accounts
+     * and orders keep the same IDs on every launch and after "Reset demo data".
+     */
+    fun demo(kind: Kind, seq: Int): String {
+        val body = encode(DEMO_SECONDS, 7) + encode(seq.toLong() and 0x7FFF, 3)
+        return "${kind.prefix}-$body${checkChar(kind.prefix + body)}"
+    }
+
+    private const val DEMO_SECONDS = 31_536_000L // 2026-01-01T00:00:00Z - EPOCH_SECONDS
+
     /** Returns true if [id] has a known prefix, correct length, alphabet and check character. */
     fun isValid(id: String): Boolean {
         val normalized = normalize(id)

@@ -91,7 +91,7 @@ fun MessagesScreen() {
                         Spacer(Modifier.height(3.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                last?.text ?: c.preview(), style = G.footnote, maxLines = 1,
+                                last?.let { m -> m.textRes?.let { stringResource(it) } ?: m.text } ?: c.preview(), style = G.footnote, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                             )
                             if (c.unread > 0 && last == null) {
@@ -129,7 +129,7 @@ fun ChatScreen(conversationId: String, title: String) {
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (seed != null && convo != null) item { Bubble(seed, fromMe = false, time = shortTime(convo.timeMillis)) }
-            items(messages) { m -> Bubble(m.text, m.fromMe, shortTime(m.timeMillis)) }
+            items(messages) { m -> Bubble(m.textRes?.let { stringResource(it) } ?: m.text, m.fromMe, shortTime(m.timeMillis)) }
         }
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -145,7 +145,7 @@ fun ChatScreen(conversationId: String, title: String) {
             Spacer(Modifier.width(8.dp))
             CircleIconButton(
                 Icons.AutoMirrored.Rounded.Send,
-                onClick = { if (text.isNotBlank()) { GoluxStore.send(conversationId, text.trim()); text = "" } },
+                onClick = { if (text.isNotBlank()) { GoluxStore.send(conversationId, text.trim(), convo?.isSystem == true); text = "" } },
                 background = if (text.isBlank()) G.fill else G.primary,
                 tint = if (text.isBlank()) G.tertiaryLabel else G.onPrimary,
                 iconSize = 18.dp,

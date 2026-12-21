@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Golux brand "G": gold geometric G, same geometry as design/art/make_art.py (G_PATH). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Minimal "G" ring mark -->
-    <path android:fillColor="#00000000" android:strokeColor="#111111" android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:pathData="M70,40 A20,20 0 1,0 74,58 L56,58" />
+    <path android:fillColor="#00000000" android:strokeColor="#B8935A" android:strokeWidth="9.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M67.4,43.6 A19.9,19.9 0 1,0 72.6,57.9 L55.3,57.9" />
 </vector>

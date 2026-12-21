@@ -10,15 +10,18 @@ struct WelcomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("G")
-                        .font(.system(size: 34, weight: .bold))
-                        .foregroundStyle(G.gold)
+                    Image("BrandMark")
+                        .resizable()
                         .frame(width: 72, height: 72)
-                        .background(G.primary, in: Circle())
-                        .padding(.top, 32)
-                    Text("Golux").font(.system(size: 40, weight: .bold)).tracking(-1).padding(.top, 24)
+                        .padding(.top, 24)
+                    HStack(spacing: 10) {
+                        Text("Golux").font(.system(size: 40, weight: .bold)).tracking(-1)
+                        Pill(text: L("demo_badge"), color: G.gold)
+                    }
+                    .padding(.top, 24)
                     Text(L("welcome_tagline")).foregroundStyle(G.secondaryLabel)
-                    Text(L("choose_role")).font(.footnote).foregroundStyle(G.secondaryLabel).padding(.top, 36)
+                    DemoNote(text: L("demo_notice")).padding(.top, 14)
+                    Text(L("choose_role")).font(.footnote).foregroundStyle(G.secondaryLabel).padding(.top, 28)
                     VStack(spacing: 10) {
                         ForEach(Role.allCases) { role in
                             RoleOption(role: role, selected: role == selected) { selected = role }

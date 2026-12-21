@@ -23,7 +23,11 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,12 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.widget.Toast
 import com.golux.app.R
 import com.golux.app.core.GoluxStore
 import com.golux.app.core.OrderStatus
@@ -158,8 +160,8 @@ fun DriverOrders() {
 
 @Composable
 fun DriverFinance() {
-    val context = LocalContext.current
-    val submitted = stringResource(R.string.withdraw_submitted)
+    var confirmAmount by remember { mutableStateOf<Double?>(null) }
+    var withdrawn by remember { mutableStateOf<Double?>(null) }
     val balance = GoluxStore.balance
     val tx = GoluxStore.transactions
     val week = tx.filter { it.type != TxType.WITHDRAW && System.currentTimeMillis() - it.timeMillis < 7 * 86_400_000L }.sumOf { it.amount }
@@ -179,10 +181,7 @@ fun DriverFinance() {
                         Text(
                             stringResource(R.string.withdraw), color = G.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(CircleShape).background(G.onPrimary)
-                                .clickable(enabled = balance > 0) {
-                                    GoluxStore.withdraw(balance)
-                                    Toast.makeText(context, submitted, Toast.LENGTH_SHORT).show()
-                                }
+                                .clickable(enabled = balance > 0) { confirmAmount = balance }
                                 .padding(horizontal = 22.dp, vertical = 10.dp),
                         )
                     }
@@ -222,5 +221,31 @@ fun DriverFinance() {
                 }
             }
         }
+    }
+    confirmAmount?.let { amount ->
+        AlertDialog(
+            onDismissRequest = { confirmAmount = null },
+            containerColor = G.background,
+            title = { Text(stringResource(R.string.withdraw), style = G.title) },
+            text = { Text(stringResource(R.string.withdraw_confirm, money(amount)), style = G.callout) },
+            confirmButton = {
+                TextButton({
+                    GoluxStore.withdraw(amount)
+                    confirmAmount = null
+                    withdrawn = amount
+                }) { Text(stringResource(R.string.confirm), color = G.label, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton({ confirmAmount = null }) { Text(stringResource(R.string.cancel), color = G.secondaryLabel) } },
+        )
+    }
+    withdrawn?.let { amount ->
+        AlertDialog(
+            onDismissRequest = { withdrawn = null },
+            containerColor = G.background,
+            icon = { Icon(Icons.Rounded.CheckCircle, null, tint = G.green, modifier = Modifier.size(48.dp)) },
+            title = { Text(stringResource(R.string.withdraw_success), style = G.title) },
+            text = { Text(stringResource(R.string.withdraw_success_desc, money(amount)), style = G.callout) },
+            confirmButton = { TextButton({ withdrawn = null }) { Text(stringResource(R.string.ok), color = G.label, fontWeight = FontWeight.SemiBold) } },
+        )
     }
 }

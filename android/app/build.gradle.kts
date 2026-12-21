@@ -23,7 +23,10 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         // Google Maps key: put MAPS_API_KEY=... in android/local.properties (never commit it)
-        manifestPlaceholders["MAPS_API_KEY"] = localProps.getProperty("MAPS_API_KEY", "")
+        val mapsKey = localProps.getProperty("MAPS_API_KEY", "")
+        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
+        // Only a yes/no flag reaches the code; the key itself stays in the manifest placeholder.
+        buildConfigField("boolean", "HAS_MAPS_KEY", if (mapsKey.isBlank()) "false" else "true")
     }
 
     androidResources {
@@ -42,6 +45,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

@@ -47,6 +47,45 @@ enum ServiceType: String, CaseIterable, Identifiable {
     }
 }
 
+/// Vehicle classes offered when booking (mirrors Android VehicleClass).
+/// Price = base fare × multiplier + RM 20 for each passenger beyond two.
+enum VehicleClass: String, CaseIterable, Identifiable {
+    case sedan, mpv, van
+    var id: String { rawValue }
+    var titleKey: String { "veh_\(rawValue)" }
+
+    var seats: Int {
+        switch self {
+        case .sedan: 3
+        case .mpv: 6
+        case .van: 10
+        }
+    }
+
+    var multiplier: Double {
+        switch self {
+        case .sedan: 1.0
+        case .mpv: 1.3
+        case .van: 1.6
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .sedan: "car.fill"
+        case .mpv: "car.side.fill"
+        case .van: "bus.fill"
+        }
+    }
+}
+
+/// Simulated payment methods (demo only, never charged).
+enum PaymentMethod: String, CaseIterable, Identifiable {
+    case card, wallet, cash
+    var id: String { rawValue }
+    var titleKey: String { "pay_\(rawValue)" }
+}
+
 enum Verification { case pending, verified, rejected }
 
 struct Customer: Identifiable, Hashable { let id: String; var name: String; var phone: String }
@@ -86,6 +125,8 @@ struct Order: Identifiable, Hashable {
     var passengers: Int
     var price: Double
     var status: OrderStatus
+    var vehicle: VehicleClass = .sedan
+    var payment: PaymentMethod? = nil
 }
 
 struct Attraction: Identifiable, Hashable {
@@ -97,7 +138,9 @@ struct Attraction: Identifiable, Hashable {
     let priceFrom: Int
     let hours: Int
     let rating: Double
-    /// Two-stop gradient used as artwork until real photography is added.
+    /// Self-made illustration in Assets.xcassets (see design/art/README.md).
+    var imageName: String { "att_\(key)" }
+    /// Two-stop gradient shown behind the illustration.
     let colors: (UInt32, UInt32)
 
     static func == (a: Attraction, b: Attraction) -> Bool { a.key == b.key }
@@ -128,6 +171,10 @@ struct ChatMessage: Identifiable {
     let fromMe: Bool
     let text: String
     let time: Date
+    /// Demo auto-replies store a string key so they follow the current language.
+    var textKey: String? = nil
+
+    var displayText: String { textKey.map { L($0) } ?? text }
 }
 
 /// A conversation in the 讯息 tab. System notices have no person behind them.

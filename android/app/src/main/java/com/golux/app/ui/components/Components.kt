@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
@@ -167,7 +170,7 @@ fun CircleAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier
             Icon(icon, null, tint = G.label, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Text(label, style = G.footnote.copy(color = G.label), maxLines = 1)
+        FitText(label, G.footnote.copy(color = G.label, textAlign = TextAlign.Center), minSize = 9.sp)
     }
 }
 
@@ -264,7 +267,7 @@ fun StatusPill(status: OrderStatus) = Pill(stringResource(status.title), status.
 
 @Composable
 fun VerificationPill(v: Verification) = when (v) {
-    Verification.PENDING -> Pill(stringResource(R.string.pending_reviews), G.orange)
+    Verification.PENDING -> Pill(stringResource(R.string.review_pending), G.orange)
     Verification.VERIFIED -> Pill(stringResource(R.string.verified), G.green)
     Verification.REJECTED -> Pill(stringResource(R.string.rejected), G.red)
 }
@@ -309,10 +312,12 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                     .clickable(remember { MutableInteractionSource() }, null) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (i == selected) G.label else G.secondaryLabel,
+                FitText(
+                    label, TextStyle(
+                        fontSize = 13.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (i == selected) G.label else G.secondaryLabel, textAlign = TextAlign.Center,
+                    ),
+                    Modifier.padding(horizontal = 4.dp), minSize = 9.sp,
                 )
             }
         }
@@ -338,9 +343,9 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, accent: Color = G.label) {
     Column(modifier.clip(G.cardShape).background(G.fill).padding(16.dp)) {
-        Text(label, style = G.footnote, maxLines = 1)
+        FitText(label, G.footnote, minSize = 10.sp)
         Spacer(Modifier.height(6.dp))
-        Text(value, style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = accent, letterSpacing = (-0.4).sp), maxLines = 1)
+        FitText(value, TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = accent, letterSpacing = (-0.4).sp), minSize = 12.sp)
     }
 }
 
@@ -360,4 +365,16 @@ fun KeyValue(key: String, value: String, mono: Boolean = false) {
             textAlign = TextAlign.End, modifier = Modifier.weight(1f),
         )
     }
+}
+
+/**
+ * Single-line text that shrinks (down to [minSize]) instead of being cut off — keeps long Malay
+ * labels readable on small phones.
+ */
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, minSize: TextUnit = 10.sp) {
+    BasicText(
+        text, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+    )
 }

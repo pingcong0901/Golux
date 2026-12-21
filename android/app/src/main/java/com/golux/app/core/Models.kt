@@ -1,5 +1,6 @@
 package com.golux.app.core
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.golux.app.R
 
@@ -25,6 +26,18 @@ enum class ServiceType(@StringRes val title: Int) {
     CHARTER(R.string.type_charter),
     ATTRACTION(R.string.type_attraction),
     INTERCITY(R.string.type_intercity),
+}
+
+/** Vehicle classes offered when booking. Price = base fare × [multiplier] + extra-passenger fee. */
+enum class VehicleClass(@StringRes val title: Int, val seats: Int, val multiplier: Double, val sample: String) {
+    SEDAN(R.string.veh_sedan, 3, 1.0, "Mercedes-Benz S-Class"),
+    MPV(R.string.veh_mpv, 6, 1.3, "Toyota Alphard"),
+    VAN(R.string.veh_van, 10, 1.6, "Mercedes-Benz V-Class"),
+}
+
+/** Simulated payment methods (demo only, never charged). */
+enum class PaymentMethod(@StringRes val title: Int) {
+    CARD(R.string.pay_card), WALLET(R.string.pay_wallet), CASH(R.string.pay_cash)
 }
 
 enum class Verification { PENDING, VERIFIED, REJECTED }
@@ -67,6 +80,8 @@ data class Order(
     val passengers: Int,
     val price: Double,
     val status: OrderStatus,
+    val vehicle: VehicleClass = VehicleClass.SEDAN,
+    val payment: PaymentMethod? = null,
 )
 
 data class Attraction(
@@ -77,7 +92,9 @@ data class Attraction(
     val priceFrom: Int,
     val hours: Int,
     val rating: Double,
-    /** Two-stop gradient used as artwork until real photography is added. */
+    /** Self-made illustration (see docs/art/README.md). */
+    @DrawableRes val image: Int,
+    /** Two-stop gradient shown behind the illustration while it loads / as a fallback. */
     val colors: Pair<Long, Long>,
 )
 
@@ -93,7 +110,8 @@ data class Transaction(
     val orderId: String?,
 )
 
-data class ChatMessage(val fromMe: Boolean, val text: String, val timeMillis: Long)
+/** A chat bubble. Demo auto-replies use [textRes] so they follow the current language. */
+data class ChatMessage(val fromMe: Boolean, val text: String, val timeMillis: Long, @StringRes val textRes: Int? = null)
 
 /** A conversation in the 讯息 tab. [titleRes]/[previewRes] are used for system notices. */
 data class Conversation(

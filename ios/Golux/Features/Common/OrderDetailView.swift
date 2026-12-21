@@ -28,8 +28,12 @@ struct OrderDetailView: View {
 
                     VStack(spacing: 0) {
                         KeyValueRow(key: L("time"), value: Format.dateTime(order.time))
+                        KeyValueRow(key: L("vehicle_class"), value: L(order.vehicle.titleKey))
                         KeyValueRow(key: L("passengers"), value: "\(order.passengers)")
                         KeyValueRow(key: L("price"), value: Format.money(order.price))
+                        if let p = order.payment {
+                            KeyValueRow(key: L("payment_method"), value: "\(L(p.titleKey)) · \(L("paid_demo"))")
+                        }
                     }
                     .card()
 

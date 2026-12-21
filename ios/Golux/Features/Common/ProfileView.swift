@@ -5,6 +5,8 @@ struct ProfileView: View {
     @Environment(Localizer.self) private var localizer
     @Environment(\.currentRole) private var role
     @Environment(\.signOut) private var signOut
+    @State private var confirmReset = false
+    @State private var resetDone = false
 
     private var identity: (name: String, id: String, subtitle: String) {
         switch role {
@@ -55,10 +57,19 @@ struct ProfileView: View {
                     Label(L("language"), systemImage: "globe")
                 }
                 .pickerStyle(.navigationLink)
-                NavigationLink { EmptyView().goluxPage(L("me_notifications")) } label: { Label(L("me_notifications"), systemImage: "bell.fill") }
-                NavigationLink { EmptyView().goluxPage(L("me_privacy")) } label: { Label(L("me_privacy"), systemImage: "lock.fill") }
-                NavigationLink { EmptyView().goluxPage(L("me_help")) } label: { Label(L("me_help"), systemImage: "questionmark.circle.fill") }
-                LabeledContent { Text("1.0.0") } label: { Label(L("me_about"), systemImage: "info.circle.fill") }
+                NavigationLink { MeInfoView(page: .notifications) } label: { Label(L("me_notifications"), systemImage: "bell.fill") }
+                NavigationLink { MeInfoView(page: .privacy) } label: { Label(L("me_privacy"), systemImage: "lock.fill") }
+                NavigationLink { MeInfoView(page: .help) } label: { Label(L("me_help"), systemImage: "questionmark.circle.fill") }
+                NavigationLink { MeInfoView(page: .about) } label: {
+                    LabeledContent { Text(AppInfo.version) } label: { Label(L("me_about"), systemImage: "info.circle.fill") }
+                }
+            }
+            .listRowBackground(G.fill)
+
+            Section {
+                Button { confirmReset = true } label: {
+                    Label(L("reset_demo"), systemImage: "arrow.counterclockwise.circle.fill").foregroundStyle(G.label)
+                }
             }
             .listRowBackground(G.fill)
 
@@ -73,5 +84,97 @@ struct ProfileView: View {
         .scrollContentBackground(.hidden)
         .background(G.background)
         .goluxPage(L("tab_me"))
+        .alert(L("reset_demo"), isPresented: $confirmReset) {
+            Button(L("reset"), role: .destructive) {
+                store.resetDemo()
+                resetDone = true
+            }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            Text(L("reset_demo_confirm"))
+        }
+        .alert(L("reset_demo_done"), isPresented: $resetDone) { Button(L("ok")) {} }
+    }
+}
+
+enum AppInfo {
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0" }
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
+}
+
+/// Demo content pages under 「我」 (mirrors Android MeInfoScreen).
+struct MeInfoView: View {
+    enum Page { case notifications, privacy, help, about }
+    let page: Page
+
+    @State private var orders = true
+    @State private var messages = true
+    @State private var promos = false
+
+    private var title: String {
+        switch page {
+        case .notifications: L("me_notifications")
+        case .privacy: L("me_privacy")
+        case .help: L("me_help")
+        case .about: L("me_about")
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                switch page {
+                case .notifications:
+                    VStack(spacing: 0) {
+                        Toggle(L("notif_orders"), isOn: $orders).padding(.vertical, 10)
+                        Divider()
+                        Toggle(L("notif_messages"), isOn: $messages).padding(.vertical, 10)
+                        Divider()
+                        Toggle(L("notif_promos"), isOn: $promos).padding(.vertical, 10)
+                    }
+                    .tint(G.green)
+                    .padding(.horizontal, 16)
+                    .background(G.fill, in: RoundedRectangle(cornerRadius: G.cardRadius, style: .continuous))
+                    DemoNote(text: L("notif_note"))
+                case .privacy:
+                    InfoBlock(title: L("privacy_t1"), text: L("privacy_b1"))
+                    InfoBlock(title: L("privacy_t2"), text: L("privacy_b2"))
+                    InfoBlock(title: L("privacy_t3"), text: L("privacy_b3"))
+                case .help:
+                    InfoBlock(title: L("faq_q1"), text: L("faq_a1"))
+                    InfoBlock(title: L("faq_q2"), text: L("faq_a2"))
+                    InfoBlock(title: L("faq_q3"), text: L("faq_a3"))
+                    InfoBlock(title: L("faq_q4"), text: L("faq_a4"))
+                    InfoBlock(title: L("help_contact"), text: L("help_contact_desc"))
+                case .about:
+                    VStack(spacing: 8) {
+                        Image("BrandMark").resizable().frame(width: 80, height: 80)
+                        Text("Golux").font(.system(size: 28, weight: .bold))
+                        Pill(text: L("demo_badge"), color: G.gold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+                    KeyValueRow(key: L("version_label"), value: "\(AppInfo.version) (\(AppInfo.build))").card()
+                    Text(L("about_desc")).font(.callout).lineSpacing(4)
+                    DemoNote(text: L("demo_notice"))
+                }
+            }
+            .padding(G.pagePadding)
+        }
+        .goluxPage(title)
+        .toolbar(.hidden, for: .tabBar)
+    }
+}
+
+private struct InfoBlock: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.body.weight(.semibold))
+            Text(text).font(.callout).foregroundStyle(G.secondaryLabel).lineSpacing(3)
+        }
+        .card()
     }
 }
