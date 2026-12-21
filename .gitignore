@@ -1,2 +1,17 @@
 .DS_Store
 __pycache__/
+
+# Secrets / signing material — never commit (GOLUX-DEMO-001 security checklist)
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.p8
+*.pem
+*.key
+*.mobileprovision
+*.cer
+google-services.json
+GoogleService-Info.plist
