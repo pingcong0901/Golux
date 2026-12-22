@@ -1,78 +1,21 @@
 import SwiftUI
 
-// MARK: - Welcome / role selection
+// MARK: - Signed-in gate
 
-struct WelcomeView: View {
-    let onContinue: (Role) -> Void
-    @State private var selected: Role = .customer
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Image("BrandMark")
-                        .resizable()
-                        .frame(width: 72, height: 72)
-                        .padding(.top, 24)
-                    HStack(spacing: 10) {
-                        Text("Golux").font(.system(size: 40, weight: .bold)).tracking(-1)
-                        Pill(text: L("demo_badge"), color: G.gold)
-                    }
-                    .padding(.top, 24)
-                    Text(L("welcome_tagline")).foregroundStyle(G.secondaryLabel)
-                    DemoNote(text: L("demo_notice")).padding(.top, 14)
-                    Text(L("choose_role")).font(.footnote).foregroundStyle(G.secondaryLabel).padding(.top, 28)
-                    VStack(spacing: 10) {
-                        ForEach(Role.allCases) { role in
-                            RoleOption(role: role, selected: role == selected) { selected = role }
-                        }
-                    }
-                    .padding(.top, 10)
-                }
-                .padding(.horizontal, 24)
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button(L("continue_btn")) { onContinue(selected) }
-                    .buttonStyle(.capsule)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(G.background)
-            }
-            .goluxPage("Golux")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { LanguageMenu() }
-            }
-        }
-    }
-}
-
-private struct RoleOption: View {
+/// Drivers and companies wait for platform approval; suspended accounts are locked out.
+struct SignedInView: View {
     let role: Role
-    let selected: Bool
-    let action: () -> Void
+    let accountID: String
+    let signOut: () -> Void
+    @Environment(GoluxStore.self) private var store
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: role.symbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(selected ? G.gold : G.label)
-                    .frame(width: 44, height: 44)
-                    .background(selected ? Color.white.opacity(0.12) : G.background, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L(role.titleKey)).font(.system(size: 17, weight: .semibold))
-                    Text(L(role.subtitleKey)).font(.footnote).opacity(selected ? 0.7 : 1)
-                        .foregroundStyle(selected ? G.onPrimary : G.secondaryLabel)
-                }
-                Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(G.gold).fontWeight(.semibold) }
-            }
-            .foregroundStyle(selected ? G.onPrimary : G.label)
-            .padding(16)
-            .background(selected ? G.primary : G.fill, in: RoundedRectangle(cornerRadius: G.cardRadius, style: .continuous))
+        let gate = store.gate(role, id: accountID)
+        switch gate {
+        case .ok: RoleShell(role: role, signOut: signOut)
+        case .missing: Color.white.onAppear(perform: signOut)
+        default: ReviewStatusView(role: role, id: accountID, gate: gate, signOut: signOut)
         }
-        .buttonStyle(.plain)
-        .animation(.snappy, value: selected)
     }
 }
 
@@ -104,6 +47,7 @@ struct LanguageMenu: View {
 struct RoleShell: View {
     let role: Role
     let signOut: () -> Void
+    @Environment(GoluxStore.self) private var store
     @State private var tab = 0
 
     var body: some View {
@@ -114,6 +58,7 @@ struct RoleShell: View {
                         .navigationDestination(for: AppRoute.self) { $0.destination }
                 }
                 .tabItem { Label(L(item.titleKey), systemImage: item.symbol) }
+                .badge(index == 1 ? store.unreadCount(role) : 0)
                 .tag(index)
             }
         }
@@ -162,9 +107,20 @@ enum AppRoute: Hashable {
     case chat(Conversation)
     case attraction(String)
     case booking(ServiceType, attractionKey: String?)
+    case editProfile, savedPlaces, bankAccounts, reviews, documents, drivers, revenue, announcement
+    case userDetail(String)
 
     @ViewBuilder var destination: some View {
         switch self {
+        case .editProfile: EditProfileView()
+        case .savedPlaces: SavedPlacesView()
+        case .bankAccounts: BankAccountsView()
+        case .reviews: DriverReviewsView()
+        case .documents: DocumentsView()
+        case .drivers: CompanyDriversView()
+        case .revenue: CompanyRevenueView()
+        case .announcement: AnnouncementView()
+        case .userDetail(let id): UserDetailView(id: id)
         case .order(let id): OrderDetailView(orderID: id)
         case .chat(let c): ChatView(conversation: c)
         case .attraction(let key): AttractionDetailView(key: key)

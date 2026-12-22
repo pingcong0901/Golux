@@ -254,3 +254,130 @@ struct SegmentedPicker: View {
         .pickerStyle(.segmented)
     }
 }
+
+// MARK: - Forms (GOLUX-FE-001)
+
+/// Labelled capsule text field (single line) or rounded box (`lines` > 1).
+struct FormField: View {
+    let label: String
+    @Binding var text: String
+    var hint: String = ""
+    var error: String? = nil
+    var keyboard: UIKeyboardType = .default
+    var lines: Int = 1
+    var prefix: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !label.isEmpty { Text(label).font(.caption).foregroundStyle(G.secondaryLabel) }
+            HStack(alignment: lines > 1 ? .top : .center, spacing: 10) {
+                if let prefix { Text(prefix).font(.body.weight(.semibold)) }
+                if lines > 1 {
+                    TextField(hint, text: $text, axis: .vertical).lineLimit(lines, reservesSpace: true)
+                } else {
+                    TextField(hint, text: $text).keyboardType(keyboard)
+                        .textInputAutocapitalization(keyboard == .emailAddress ? .never : .words)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, lines > 1 ? 12 : 0)
+            .frame(minHeight: 48)
+            .background(G.fill, in: RoundedRectangle(cornerRadius: lines > 1 ? 18 : 24, style: .continuous))
+            .overlay {
+                if error != nil { RoundedRectangle(cornerRadius: lines > 1 ? 18 : 24, style: .continuous).strokeBorder(G.red) }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(G.red).padding(.leading, 18) }
+        }
+    }
+}
+
+/// Capsule chip for single / multiple choice (cancel reasons, review tags, audiences).
+struct ChoiceChip: View {
+    let text: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .foregroundStyle(selected ? G.onPrimary : G.label)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(selected ? G.primary : G.fill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy, value: selected)
+    }
+}
+
+/// Five stars; tappable when `onRate` is given.
+struct StarRating: View {
+    let stars: Int
+    var size: CGFloat = 14
+    var onRate: ((Int) -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: onRate == nil ? 2 : 8) {
+            ForEach(1...5, id: \.self) { i in
+                let star = Image(systemName: i <= stars ? "star.fill" : "star")
+                    .font(.system(size: size))
+                    .foregroundStyle(i <= stars ? G.gold : G.tertiaryLabel)
+                if let onRate {
+                    Button { onRate(i) } label: { star }.buttonStyle(.plain)
+                } else {
+                    star
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: stars)
+    }
+}
+
+/// Capsule bar chart (last N days, today highlighted in gold).
+struct BarChart: View {
+    let values: [Double]
+    let labels: [String]
+    var height: CGFloat = 140
+
+    var body: some View {
+        let maxValue = max(values.max() ?? 1, 1)
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(values.indices, id: \.self) { i in
+                let last = i == values.count - 1
+                VStack(spacing: 6) {
+                    Spacer(minLength: 0)
+                    Capsule()
+                        .fill(last ? G.gold : G.fillStrong)
+                        .frame(width: 14, height: max(6, (height - 24) * values[i] / maxValue))
+                    Text(i < labels.count ? labels[i] : "")
+                        .font(.caption2)
+                        .foregroundStyle(last ? G.label : G.secondaryLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// Grouped list row matching the 「我」 page look.
+struct NavRow<Destination: View>: View {
+    let title: String
+    let symbol: String
+    var value: String? = nil
+    @ViewBuilder let destination: () -> Destination
+
+    var body: some View {
+        NavigationLink(destination: destination) {
+            LabeledContent {
+                if let value { Text(value) }
+            } label: {
+                Label(title, systemImage: symbol)
+            }
+        }
+    }
+}

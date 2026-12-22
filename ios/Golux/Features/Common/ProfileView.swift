@@ -7,6 +7,7 @@ struct ProfileView: View {
     @Environment(\.signOut) private var signOut
     @State private var confirmReset = false
     @State private var resetDone = false
+    @State private var confirmDelete = false
 
     private var identity: (name: String, id: String, subtitle: String) {
         switch role {
@@ -44,10 +45,35 @@ struct ProfileView: View {
                 Section {
                     LabeledContent { Text("\(store.meDriver.vehicle) · \(store.meDriver.plate)") } label: { Label(L("vehicle"), systemImage: "car.fill") }
                     LabeledContent { Text(store.company(store.meDriver.companyID)?.name ?? "—") } label: { Label(L("role_company"), systemImage: "building.2.fill") }
-                    LabeledContent { Text(String(format: "%.2f", store.meDriver.rating)) } label: { Label(L("rating"), systemImage: "star.fill") }
                 }
                 .listRowBackground(G.fill)
             }
+
+            Section {
+                NavigationLink(value: AppRoute.editProfile) { Label(L("edit_profile"), systemImage: "pencil") }
+                switch role {
+                case .customer:
+                    NavigationLink(value: AppRoute.savedPlaces) {
+                        LabeledContent { Text("\(store.myPlaces.count)") } label: { Label(L("saved_places"), systemImage: "mappin.and.ellipse") }
+                    }
+                case .driver:
+                    NavigationLink(value: AppRoute.reviews) {
+                        LabeledContent { Text("★ " + String(format: "%.2f", store.meDriver.rating)) } label: { Label(L("my_reviews"), systemImage: "star.fill") }
+                    }
+                    NavigationLink(value: AppRoute.documents) { Label(L("documents"), systemImage: "doc.text.fill") }
+                    NavigationLink(value: AppRoute.bankAccounts) {
+                        LabeledContent { Text("\(store.myBankAccounts.count)") } label: { Label(L("bank_accounts"), systemImage: "building.columns.fill") }
+                    }
+                case .company:
+                    NavigationLink(value: AppRoute.drivers) {
+                        LabeledContent { Text("\(store.companyDrivers.count)") } label: { Label(L("driver_management"), systemImage: "person.3.fill") }
+                    }
+                    NavigationLink(value: AppRoute.revenue) { Label(L("revenue"), systemImage: "chart.bar.fill") }
+                case .admin:
+                    NavigationLink(value: AppRoute.announcement) { Label(L("announcement"), systemImage: "megaphone.fill") }
+                }
+            }
+            .listRowBackground(G.fill)
 
             Section {
                 // Native picker that pushes a selection list.
@@ -74,10 +100,17 @@ struct ProfileView: View {
             .listRowBackground(G.fill)
 
             Section {
-                Button(L("switch_role")) { signOut.run() }
+                Button(L("sign_out")) { signOut.run() }
                     .buttonStyle(.capsule(.destructive))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+                if role != .admin {
+                    Button(L("delete_account")) { confirmDelete = true }
+                        .font(.footnote)
+                        .foregroundStyle(G.secondaryLabel)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                }
             }
         }
         .tint(G.label)
@@ -94,6 +127,15 @@ struct ProfileView: View {
             Text(L("reset_demo_confirm"))
         }
         .alert(L("reset_demo_done"), isPresented: $resetDone) { Button(L("ok")) {} }
+        .alert(L("delete_account"), isPresented: $confirmDelete) {
+            Button(L("delete"), role: .destructive) {
+                store.deleteAccount(role, id: identity.id)
+                signOut.run()
+            }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            Text(L("delete_account_confirm"))
+        }
     }
 }
 

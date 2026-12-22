@@ -11,6 +11,7 @@ private struct ReviewItem: Identifiable {
     let name: String
     let detail: String
     let verification: Verification?
+    var suspended = false
 }
 
 // MARK: 首页
@@ -53,7 +54,7 @@ struct AdminHomeView: View {
 
                 SectionHeader(title: L("pending_reviews"))
                 if pending.isEmpty { EmptyStateView() }
-                ForEach(pending) { ReviewCard(item: $0) }
+                ForEach(pending) { UserCard(item: $0) }
             }
             .padding(G.pagePadding)
         }
@@ -108,9 +109,9 @@ struct AdminUsersView: View {
     private var list: [ReviewItem] {
         let items: [ReviewItem]
         switch segment {
-        case 0: items = store.customers.map { ReviewItem(id: $0.id, name: $0.name, detail: $0.phone, verification: nil) }
-        case 1: items = store.drivers.map { ReviewItem(id: $0.id, name: $0.name, detail: "\($0.vehicle) · \($0.plate)", verification: $0.verification) }
-        default: items = store.companies.map { ReviewItem(id: $0.id, name: $0.name, detail: $0.city, verification: $0.verification) }
+        case 0: items = store.customers.map { ReviewItem(id: $0.id, name: $0.name, detail: $0.phone, verification: nil, suspended: $0.suspended) }
+        case 1: items = store.drivers.map { ReviewItem(id: $0.id, name: $0.name, detail: "\($0.vehicle) · \($0.plate)", verification: $0.verification, suspended: $0.suspended) }
+        default: items = store.companies.map { ReviewItem(id: $0.id, name: $0.name, detail: $0.city, verification: $0.verification, suspended: $0.suspended) }
         }
         return items.filter { query.isEmpty || matchesID($0.id, query) || $0.name.localizedCaseInsensitiveContains(query) }
     }
@@ -121,7 +122,7 @@ struct AdminUsersView: View {
                 SegmentedPicker(options: [L("total_customers"), L("total_drivers"), L("total_companies")], selection: $segment)
                     .padding(.bottom, 4)
                 if list.isEmpty { EmptyStateView() }
-                ForEach(list) { ReviewCard(item: $0) }
+                ForEach(list) { UserCard(item: $0) }
             }
             .padding(G.pagePadding)
         }
@@ -130,21 +131,30 @@ struct AdminUsersView: View {
     }
 }
 
-private struct ReviewCard: View {
+private struct UserCard: View {
     let item: ReviewItem
     @Environment(GoluxStore.self) private var store
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Avatar(name: item.name, background: G.background)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).font(.body.weight(.semibold)).lineLimit(1)
-                    Text(item.detail).font(.footnote).foregroundStyle(G.secondaryLabel).lineLimit(1)
+            NavigationLink(value: AppRoute.userDetail(item.id)) {
+                HStack(spacing: 12) {
+                    Avatar(name: item.name, background: G.background)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).font(.body.weight(.semibold)).lineLimit(1)
+                        Text(item.detail).font(.footnote).foregroundStyle(G.secondaryLabel).lineLimit(1)
+                    }
+                    Spacer()
+                    if item.suspended {
+                        Pill(text: L("suspended"), color: G.secondaryLabel)
+                    } else if let v = item.verification {
+                        VerificationPill(verification: v)
+                    }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(G.tertiaryLabel)
                 }
-                Spacer()
-                if let v = item.verification { VerificationPill(verification: v) }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             IDChip(id: item.id)
             if item.verification == .pending {
                 HStack(spacing: 10) {

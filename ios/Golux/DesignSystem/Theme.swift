@@ -16,6 +16,7 @@ enum G {
     static let orange = Color(hex: 0xFF9500)
     static let red = Color(hex: 0xFF3B30)
     static let blue = Color(hex: 0x007AFF)
+    static let purple = Color(hex: 0xAF52DE)
 
     static let cardRadius: CGFloat = 22
     static let pagePadding: CGFloat = 20
@@ -36,6 +37,7 @@ extension OrderStatus {
         switch self {
         case .pending: G.orange
         case .accepted: G.blue
+        case .arrived: G.purple
         case .ongoing: G.gold
         case .completed: G.green
         case .cancelled: G.secondaryLabel
@@ -72,6 +74,16 @@ enum Format {
         guard withDate else { return time }
         let c = Calendar.current.dateComponents([.day, .month], from: date)
         return "\(c.day ?? 0)/\(c.month ?? 0) \(time)"
+    }
+
+    static func date(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localizer.shared.language.locale))
+    }
+
+    /// Short weekday names for the last `days` days, today last.
+    static func weekdays(_ days: Int) -> [String] {
+        let style = Date.FormatStyle().weekday(.abbreviated).locale(Localizer.shared.language.locale)
+        return (0..<days).reversed().map { Date().addingTimeInterval(-Double($0) * 86_400).formatted(style) }
     }
 
     static func short(_ date: Date) -> String {
