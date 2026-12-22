@@ -1,9 +1,9 @@
 # GOLUX-FE-001 前端成品（TestFlight 前）
 
-状态: 开发中
+状态: 待测试
 优先级: P1
 截止: 无
-PR: <开发完成后填写>
+PR: https://github.com/pingcong0901/Golux/pull/5
 来源: 老板 2026-12-22 口头指示「先把前端做完一个成品，再上 TestFlight」
 
 ## 目标
