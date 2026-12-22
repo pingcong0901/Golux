@@ -16,7 +16,8 @@ PR: https://github.com/pingcong0901/Golux/pull/5
 - Android：`cd android && ./gradlew testDebugUnitTest`
   - 测试结果：通过（AccountFlowTest 15、GoluxIdTest 5、GoluxStoreTest 5、ScreenshotTest 47、LocaleScreenshotTest 57）
   - 截图：docs/screenshots/android-*.png（新增 33 张）
-- iOS：PR 上的「iOS TestFlight / 编译与单元测试」（macOS runner，含新增 AccountFlowTests 15 个），结果见 PR 检查
+- iOS：PR 上的「iOS TestFlight / 编译与单元测试」（macOS runner）
+  - 测试结果：通过（24 个测试，其中新增 AccountFlowTests 15 个），TEST SUCCEEDED
 - 手动：按 docs/DEMO-GUIDE.md 第 2、3 节走一遍
 
 ## 新增依赖
