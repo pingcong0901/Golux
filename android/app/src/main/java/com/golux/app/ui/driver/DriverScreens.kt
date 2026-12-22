@@ -1,5 +1,18 @@
 package com.golux.app.ui.driver
 
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import com.golux.app.core.BankAccount
+import com.golux.app.ui.LocalNav
+import com.golux.app.ui.Route
+import com.golux.app.ui.common.locale
+import com.golux.app.ui.components.BarChart
+import com.golux.app.ui.components.Group
+import com.golux.app.ui.components.GroupRow
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,7 +78,7 @@ import com.golux.app.ui.theme.G
 fun DriverHome() {
     val online = GoluxStore.driverOnline
     val mine = GoluxStore.driverOrders
-    val current = mine.firstOrNull { it.status == OrderStatus.ONGOING } ?: mine.firstOrNull { it.status == OrderStatus.ACCEPTED }
+    val current = mine.firstOrNull { it.status == OrderStatus.ONGOING } ?: mine.firstOrNull { it.status == OrderStatus.ARRIVED } ?: mine.firstOrNull { it.status == OrderStatus.ACCEPTED }
     val requests = if (online) GoluxStore.visibleDriverRequests else emptyList()
     val todayIncome = GoluxStore.transactions.filter { it.type != TxType.WITHDRAW && System.currentTimeMillis() - it.timeMillis < 86_400_000 }.sumOf { it.amount }
 
@@ -160,6 +173,7 @@ fun DriverOrders() {
 
 @Composable
 fun DriverFinance() {
+    val nav = LocalNav.current
     var confirmAmount by remember { mutableStateOf<Double?>(null) }
     var withdrawn by remember { mutableStateOf<Double?>(null) }
     val balance = GoluxStore.balance
@@ -193,6 +207,26 @@ fun DriverFinance() {
                     StatTile(stringResource(R.string.this_month), money(month), Modifier.weight(1f))
                 }
             }
+            item {
+                val values = GoluxStore.dailyEarnings(7)
+                Column(Modifier.fillMaxWidth().clip(G.cardShape).background(G.fill).padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.earnings_7d), style = G.headline, modifier = Modifier.weight(1f))
+                        Text(money(values.sum()), style = G.callout.copy(fontWeight = FontWeight.SemiBold))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    BarChart(values, weekdayLabels(7))
+                }
+            }
+            item {
+                Group {
+                    val acct = GoluxStore.myBankAccounts.firstOrNull()
+                    GroupRow(
+                        stringResource(R.string.bank_accounts), Icons.Rounded.AccountBalance,
+                        acct?.let { "${it.bank} •••• ${it.last4}" } ?: stringResource(R.string.not_set), showDivider = false,
+                    ) { nav.push(Route.BankAccounts) }
+                }
+            }
             item { SectionHeader(stringResource(R.string.transactions)) }
             item {
                 Column(Modifier.clip(G.cardShape).background(G.fill)) {
@@ -209,7 +243,7 @@ fun DriverFinance() {
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(t.type.title), style = G.body)
-                                Text(t.orderId ?: shortTime(t.timeMillis), style = G.caption)
+                                Text(t.orderId ?: t.note ?: shortTime(t.timeMillis), style = G.caption)
                             }
                             Text(
                                 money(t.amount, signed = true), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
@@ -223,20 +257,11 @@ fun DriverFinance() {
         }
     }
     confirmAmount?.let { amount ->
-        AlertDialog(
-            onDismissRequest = { confirmAmount = null },
-            containerColor = G.background,
-            title = { Text(stringResource(R.string.withdraw), style = G.title) },
-            text = { Text(stringResource(R.string.withdraw_confirm, money(amount)), style = G.callout) },
-            confirmButton = {
-                TextButton({
-                    GoluxStore.withdraw(amount)
-                    confirmAmount = null
-                    withdrawn = amount
-                }) { Text(stringResource(R.string.confirm), color = G.label, fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = { TextButton({ confirmAmount = null }) { Text(stringResource(R.string.cancel), color = G.secondaryLabel) } },
-        )
+        WithdrawSheet(amount, onDismiss = { confirmAmount = null }, onAddAccount = { confirmAmount = null; nav.push(Route.BankAccounts) }) { account ->
+            GoluxStore.withdraw(amount, account)
+            confirmAmount = null
+            withdrawn = amount
+        }
     }
     withdrawn?.let { amount ->
         AlertDialog(
@@ -248,4 +273,46 @@ fun DriverFinance() {
             confirmButton = { TextButton({ withdrawn = null }) { Text(stringResource(R.string.ok), color = G.label, fontWeight = FontWeight.SemiBold) } },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WithdrawSheet(amount: Double, onDismiss: () -> Unit, onAddAccount: () -> Unit, onConfirm: (BankAccount) -> Unit) {
+    val accounts = GoluxStore.myBankAccounts
+    var selected by remember { mutableStateOf(accounts.firstOrNull()?.id) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = G.background) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(stringResource(R.string.withdraw), style = G.title, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(money(amount), style = G.number.copy(fontSize = 34.sp), modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(stringResource(R.string.withdraw_to), style = G.footnote)
+            Column(Modifier.clip(G.cardShape).background(G.fill)) {
+                accounts.forEach { a ->
+                    Row(Modifier.fillMaxWidth().clickable { selected = a.id }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AccountBalance, null, tint = G.label, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("${a.bank} •••• ${a.last4}", style = G.body, modifier = Modifier.weight(1f))
+                        if (a.id == selected) Icon(Icons.Rounded.Check, null, tint = G.label)
+                    }
+                    HorizontalDivider(Modifier.padding(start = 48.dp), 0.5.dp, G.separator)
+                }
+                Row(Modifier.fillMaxWidth().clickable(onClick = onAddAccount).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Add, null, tint = G.blue, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.add_bank_card), style = G.body.copy(color = G.blue))
+                }
+            }
+            CapsuleButton(
+                stringResource(R.string.confirm), { accounts.firstOrNull { it.id == selected }?.let(onConfirm) },
+                Modifier.fillMaxWidth(), enabled = selected != null,
+            )
+        }
+    }
+}
+
+/** Short weekday names for the last [days] days, today last. */
+@Composable
+fun weekdayLabels(days: Int): List<String> {
+    val f = java.text.SimpleDateFormat("EEE", locale())
+    val now = System.currentTimeMillis()
+    return (days - 1 downTo 0).map { f.format(java.util.Date(now - it * 86_400_000L)).take(3) }
 }

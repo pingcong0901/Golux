@@ -26,6 +26,7 @@ object G {
     val orange = Color(0xFFFF9500)
     val red = Color(0xFFFF3B30)
     val blue = Color(0xFF007AFF)
+    val purple = Color(0xFFAF52DE)
 
     val cardShape = RoundedCornerShape(22.dp)
     val rowShape = RoundedCornerShape(16.dp)

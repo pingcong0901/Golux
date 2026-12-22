@@ -59,8 +59,8 @@ import com.golux.app.ui.theme.G
 private fun Conversation.displayTitle() = title ?: stringResource(titleRes!!)
 
 @Composable
-private fun Conversation.preview() =
-    if (previewArg != null) stringResource(previewRes, previewArg) else stringResource(previewRes)
+private fun Conversation.preview() = previewText
+    ?: if (previewArg != null) stringResource(previewRes, previewArg) else stringResource(previewRes)
 
 @Composable
 fun MessagesScreen() {
@@ -116,7 +116,9 @@ fun ChatScreen(conversationId: String, title: String) {
     val nav = LocalNav.current
     val role = LocalRole.current
     val convo = GoluxStore.conversations(role).firstOrNull { it.id == conversationId }
-    val seed = convo?.let { if (it.previewArg != null) stringResource(it.previewRes, it.previewArg) else stringResource(it.previewRes) }
+    // Direct chats opened from an order start empty; everything else opens with its notice text.
+    val seed = convo?.takeIf { it.previewRes != R.string.msg_placeholder || it.previewText != null }?.preview()
+    LaunchedEffect(conversationId) { GoluxStore.markRead(conversationId) }
     val messages = GoluxStore.chats[conversationId].orEmpty()
     var text by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
