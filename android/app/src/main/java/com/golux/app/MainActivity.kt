@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.os.LocaleListCompat
+import com.golux.app.core.GoluxStore
 import com.golux.app.core.Role
 import com.golux.app.ui.RootScreen
 import com.golux.app.ui.theme.GoluxTheme
@@ -30,19 +31,36 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-/** Signed-in role, persisted so it survives the activity restart a language change causes. */
+/**
+ * Signed-in account (role + Golux ID), persisted so it survives the activity restart a
+ * language change causes. Demo data lives in memory, so after a process restart an account
+ * registered in that run no longer exists and [RootScreen] falls back to the login page.
+ */
 object Session {
     private lateinit var prefs: android.content.SharedPreferences
     var role by mutableStateOf<Role?>(null)
+        private set
+    var accountId by mutableStateOf<String?>(null)
         private set
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("golux", Context.MODE_PRIVATE)
         role = prefs.getString("role", null)?.let { runCatching { Role.valueOf(it) }.getOrNull() }
+        accountId = prefs.getString("account", null)
+        val r = role
+        if (r != null) GoluxStore.activate(r, accountId ?: GoluxStore.demoAccount(r).id.also { accountId = it })
     }
 
-    fun signIn(r: Role) { role = r; prefs.edit().putString("role", r.name).apply() }
-    fun signOut() { role = null; prefs.edit().remove("role").apply() }
+    fun signIn(r: Role, id: String = GoluxStore.demoAccount(r).id) {
+        GoluxStore.activate(r, id)
+        role = r; accountId = id
+        if (::prefs.isInitialized) prefs.edit().putString("role", r.name).putString("account", id).apply()
+    }
+
+    fun signOut() {
+        role = null; accountId = null
+        if (::prefs.isInitialized) prefs.edit().remove("role").remove("account").apply()
+    }
 }
 
 /** Supported languages. Uses Android's native per-app language API (AppCompat backport). */

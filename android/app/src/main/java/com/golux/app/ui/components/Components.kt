@@ -24,6 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -257,6 +264,7 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
 fun OrderStatus.color() = when (this) {
     OrderStatus.PENDING -> G.orange
     OrderStatus.ACCEPTED -> G.blue
+    OrderStatus.ARRIVED -> G.purple
     OrderStatus.ONGOING -> G.gold
     OrderStatus.COMPLETED -> G.green
     OrderStatus.CANCELLED -> G.secondaryLabel
@@ -377,4 +385,94 @@ fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, minSi
         text, modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = style.fontSize, stepSize = 0.5.sp),
     )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Forms
+// ---------------------------------------------------------------------------------------------
+
+/** Labelled capsule text field (single line) or rounded box ([lines] > 1). */
+@Composable
+fun FormField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    error: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+    lines: Int = 1,
+    prefix: String? = null,
+    background: Color = G.fill,
+) {
+    Column(modifier.fillMaxWidth()) {
+        if (label.isNotEmpty()) {
+            Text(label, style = G.caption)
+            Spacer(Modifier.height(6.dp))
+        }
+        val shape = if (lines > 1) RoundedCornerShape(18.dp) else CircleShape
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (lines > 1) (lines * 22 + 24).dp else 48.dp).clip(shape).background(background)
+                .then(if (error != null) Modifier.border(1.dp, G.red, shape) else Modifier)
+                .padding(horizontal = 18.dp, vertical = if (lines > 1) 12.dp else 0.dp),
+            verticalAlignment = if (lines > 1) Alignment.Top else Alignment.CenterVertically,
+        ) {
+            if (prefix != null) {
+                Text(prefix, style = G.body.copy(fontWeight = FontWeight.SemiBold))
+                Spacer(Modifier.width(10.dp))
+            }
+            Box(Modifier.weight(1f), contentAlignment = if (lines > 1) Alignment.TopStart else Alignment.CenterStart) {
+                if (value.isEmpty()) Text(hint, style = G.body.copy(color = G.tertiaryLabel), maxLines = lines, overflow = TextOverflow.Ellipsis)
+                BasicTextField(
+                    value, onChange, singleLine = lines == 1, minLines = lines, textStyle = G.body,
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboard), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        if (error != null) Text(error, style = G.caption.copy(color = G.red), modifier = Modifier.padding(start = 18.dp, top = 4.dp))
+    }
+}
+
+/** Capsule chip used for single / multiple choice (cancel reasons, review tags, audiences). */
+@Composable
+fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(CircleShape).background(if (selected) G.primary else G.fill)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = G.callout.copy(color = if (selected) G.onPrimary else G.label, fontWeight = FontWeight.Medium), maxLines = 1) }
+}
+
+/** Five stars; tappable when [onRate] is given. */
+@Composable
+fun StarRating(stars: Int, modifier: Modifier = Modifier, size: Dp = 18.dp, onRate: ((Int) -> Unit)? = null) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (onRate != null) 8.dp else 2.dp)) {
+        (1..5).forEach { i ->
+            Icon(
+                if (i <= stars) Icons.Rounded.Star else Icons.Rounded.StarOutline, null,
+                tint = if (i <= stars) G.gold else G.tertiaryLabel,
+                modifier = Modifier.size(size).then(if (onRate != null) Modifier.clip(CircleShape).clickable { onRate(i) } else Modifier),
+            )
+        }
+    }
+}
+
+/** Simple capsule bar chart (last N days, today highlighted). Labels sit under each bar. */
+@Composable
+fun BarChart(values: List<Double>, labels: List<String>, modifier: Modifier = Modifier, height: Dp = 140.dp) {
+    val max = values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+    Row(modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+        values.forEachIndexed { i, v ->
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                val last = i == values.lastIndex
+                Box(
+                    Modifier.width(14.dp)
+                        .height(((height.value - 24) * (v / max)).coerceAtLeast(6.0).dp)
+                        .clip(CircleShape).background(if (last) G.gold else G.fillStrong),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(labels.getOrElse(i) { "" }, style = G.caption.copy(color = if (last) G.label else G.secondaryLabel), maxLines = 1)
+            }
+        }
+    }
 }

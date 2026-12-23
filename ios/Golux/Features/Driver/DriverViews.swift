@@ -7,7 +7,7 @@ struct DriverHomeView: View {
 
     var body: some View {
         let mine = store.driverOrders
-        let current = mine.first { $0.status == .ongoing } ?? mine.first { $0.status == .accepted }
+        let current = mine.first { $0.status == .ongoing } ?? mine.first { $0.status == .arrived } ?? mine.first { $0.status == .accepted }
         let requests = store.driverOnline ? store.driverRequests : []
         let todayIncome = store.transactions.filter { $0.type != .withdraw && -$0.time.timeIntervalSinceNow < 86_400 }
             .reduce(0) { $0 + $1.amount }
@@ -145,6 +145,31 @@ struct DriverFinanceView: View {
                     StatTile(label: L("this_month"), value: Format.money(month))
                 }
 
+                let earnings = store.dailyEarnings(7)
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text(L("earnings_7d")).font(.headline)
+                        Spacer()
+                        Text(Format.money(earnings.reduce(0, +))).font(.subheadline.weight(.semibold))
+                    }
+                    BarChart(values: earnings, labels: Format.weekdays(7))
+                }
+                .card()
+
+                VStack(spacing: 0) {
+                    NavigationLink(value: AppRoute.bankAccounts) {
+                        HStack {
+                            Label(L("bank_accounts"), systemImage: "building.columns.fill").foregroundStyle(G.label)
+                            Spacer()
+                            Text(store.myBankAccounts.first?.display ?? L("not_set")).foregroundStyle(G.secondaryLabel)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(G.tertiaryLabel)
+                        }
+                        .padding(16)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .background(G.fill, in: RoundedRectangle(cornerRadius: G.cardRadius, style: .continuous))
+
                 SectionHeader(title: L("transactions"))
                 VStack(spacing: 0) {
                     ForEach(Array(tx.enumerated()), id: \.element.id) { i, t in
@@ -156,7 +181,7 @@ struct DriverFinanceView: View {
                                 .background(G.background, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L(t.type.titleKey))
-                                Text(t.orderID ?? Format.short(t.time)).font(.caption2).foregroundStyle(G.secondaryLabel)
+                                Text(t.orderID ?? t.note ?? Format.short(t.time)).font(.caption2).foregroundStyle(G.secondaryLabel)
                             }
                             Spacer()
                             Text(Format.money(t.amount, signed: true)).font(.subheadline.weight(.semibold))
@@ -171,19 +196,68 @@ struct DriverFinanceView: View {
             .padding(G.pagePadding)
         }
         .goluxPage(L("tab_finance"))
-        .alert(L("withdraw"), isPresented: $confirmWithdraw) {
-            Button(L("confirm")) {
-                withAnimation { store.withdraw(confirmAmount) }
+        .sheet(isPresented: $confirmWithdraw) {
+            WithdrawSheet(amount: confirmAmount) { account in
+                withAnimation { store.withdraw(confirmAmount, to: account) }
+                confirmWithdraw = false
                 showWithdrawn = true
             }
-            Button(L("cancel"), role: .cancel) {}
-        } message: {
-            Text(L("withdraw_confirm", Format.money(confirmAmount)))
         }
         .alert(L("withdraw_success"), isPresented: $showWithdrawn) {
             Button(L("ok")) {}
         } message: {
             Text(L("withdraw_success_desc", Format.money(confirmAmount)))
         }
+    }
+}
+
+/// Choose the bank account for a withdrawal (or add one).
+private struct WithdrawSheet: View {
+    let amount: Double
+    let confirm: (BankAccount) -> Void
+    @Environment(GoluxStore.self) private var store
+    @State private var selected: String?
+    @State private var adding = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Text(Format.money(amount)).font(.system(size: 34, weight: .bold))
+                Text(L("withdraw_to")).font(.footnote).foregroundStyle(G.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 0) {
+                    ForEach(store.myBankAccounts) { a in
+                        Button { selected = a.id } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "building.columns.fill")
+                                Text(a.display)
+                                Spacer()
+                                if a.id == (selected ?? store.myBankAccounts.first?.id) { Image(systemName: "checkmark").fontWeight(.semibold) }
+                            }
+                            .foregroundStyle(G.label)
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 48)
+                    }
+                    Button { adding = true } label: {
+                        Label(L("add_bank_card"), systemImage: "plus").foregroundStyle(G.blue)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .background(G.fill, in: RoundedRectangle(cornerRadius: G.cardRadius, style: .continuous))
+                let account = store.myBankAccounts.first { $0.id == (selected ?? store.myBankAccounts.first?.id) }
+                Button(L("confirm")) { if let account { confirm(account) } }
+                    .buttonStyle(.capsule)
+                    .disabled(account == nil)
+                    .opacity(account == nil ? 0.4 : 1)
+                Spacer()
+            }
+            .padding(G.pagePadding)
+            .goluxPage(L("withdraw"))
+            .sheet(isPresented: $adding) { AddBankSheet() }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

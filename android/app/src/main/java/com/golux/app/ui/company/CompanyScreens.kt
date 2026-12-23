@@ -131,7 +131,7 @@ fun CompanyOrders() {
     val list = when (seg) {
         0 -> all
         1 -> all.filter { it.status == OrderStatus.PENDING }
-        2 -> all.filter { it.status == OrderStatus.ACCEPTED || it.status == OrderStatus.ONGOING }
+        2 -> all.filter { it.status.hasDriverEnRoute }
         else -> all.filter { it.status == OrderStatus.COMPLETED || it.status == OrderStatus.CANCELLED }
     }
     Column(Modifier.fillMaxSize()) {

@@ -69,7 +69,23 @@ import androidx.compose.ui.unit.sp
 import com.golux.app.AppLanguage
 import com.golux.app.R
 import com.golux.app.Session
+import com.golux.app.core.GoluxStore
 import com.golux.app.core.Role
+import com.golux.app.ui.auth.AuthFlow
+import com.golux.app.ui.auth.ReviewStatusScreen
+import com.golux.app.ui.admin.AnnouncementScreen
+import com.golux.app.ui.admin.UserDetailScreen
+import com.golux.app.ui.common.EditProfileScreen
+import com.golux.app.ui.common.SavedPlacesScreen
+import com.golux.app.ui.company.CompanyDriverDetailScreen
+import com.golux.app.ui.company.CompanyDriversScreen
+import com.golux.app.ui.company.CompanyRevenueScreen
+import com.golux.app.ui.driver.BankAccountsScreen
+import com.golux.app.ui.driver.DocumentsScreen
+import com.golux.app.ui.driver.DriverReviewsScreen
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import com.golux.app.ui.admin.AdminHome
 import com.golux.app.ui.admin.AdminOrders
 import com.golux.app.ui.admin.AdminUsers
@@ -107,6 +123,16 @@ sealed interface Route {
     data class Booking(val serviceIndex: Int, val attractionKey: String? = null) : Route
     /** 「我」页的演示内容页：通知 / 隐私 / 帮助 / 关于。 */
     data class InfoPage(val page: MePage) : Route
+    data object EditProfile : Route
+    data object SavedPlaces : Route
+    data object BankAccounts : Route
+    data object Reviews : Route
+    data object Documents : Route
+    data object Drivers : Route
+    data class DriverDetail(val driverId: String) : Route
+    data object Revenue : Route
+    data class UserDetail(val id: String) : Route
+    data object Announcement : Route
 }
 
 class Navigator {
@@ -122,7 +148,17 @@ val LocalRole = staticCompositionLocalOf { Role.CUSTOMER }
 fun RootScreen() {
     val role = Session.role
     AnimatedContent(role, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "root") { r ->
-        if (r == null) WelcomeScreen() else RoleShell(r)
+        if (r == null) WelcomeScreen() else SignedIn(r)
+    }
+}
+
+@Composable
+private fun SignedIn(role: Role) {
+    val id = Session.accountId ?: GoluxStore.demoAccount(role).id
+    when (val gate = GoluxStore.gate(role, id)) {
+        GoluxStore.Gate.OK -> RoleShell(role)
+        GoluxStore.Gate.MISSING -> LaunchedEffect(id) { Session.signOut() }
+        else -> ReviewStatusScreen(role, id, gate)
     }
 }
 
@@ -130,72 +166,9 @@ fun RootScreen() {
 // Welcome / role selection
 // ---------------------------------------------------------------------------------------------
 
-private val Role.icon: ImageVector get() = when (this) {
-    Role.CUSTOMER -> Icons.Rounded.Person
-    Role.DRIVER -> Icons.Rounded.DirectionsCar
-    Role.COMPANY -> Icons.Rounded.Apartment
-    Role.ADMIN -> Icons.Rounded.AdminPanelSettings
-}
-
+/** Entry point when signed out: phone login (with one-tap demo accounts). */
 @Composable
-fun WelcomeScreen() {
-    var selected by rememberSaveable { mutableStateOf(Role.CUSTOMER) }
-    var showLanguage by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(G.background).statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
-            Text("Golux", style = G.title, modifier = Modifier.align(Alignment.Center))
-            CircleIconButton(Icons.Rounded.Language, { showLanguage = true }, Modifier.align(Alignment.CenterEnd), size = 36.dp, iconSize = 18.dp)
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Spacer(Modifier.height(24.dp))
-            Image(painterResource(R.drawable.brand_mark), null, Modifier.size(72.dp))
-            Spacer(Modifier.height(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Golux", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = G.label, letterSpacing = (-1).sp)
-                Spacer(Modifier.width(10.dp))
-                Pill(stringResource(R.string.demo_badge), G.gold)
-            }
-            Text(stringResource(R.string.welcome_tagline), style = G.body.copy(color = G.secondaryLabel))
-            Spacer(Modifier.height(14.dp))
-            DemoNote(stringResource(R.string.demo_notice))
-            Spacer(Modifier.height(28.dp))
-            Text(stringResource(R.string.choose_role), style = G.footnote)
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Role.entries.forEach { r -> RoleOption(r, r == selected) { selected = r } }
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-        CapsuleButton(
-            stringResource(R.string.continue_btn), { Session.signIn(selected) },
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-        )
-    }
-    if (showLanguage) LanguageSheet { showLanguage = false }
-}
-
-@Composable
-private fun RoleOption(role: Role, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(G.cardShape)
-            .background(if (selected) G.primary else G.fill)
-            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val fg = if (selected) G.onPrimary else G.label
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (selected) G.onPrimary.copy(alpha = 0.12f) else G.background),
-            contentAlignment = Alignment.Center,
-        ) { Icon(role.icon, null, tint = if (selected) G.gold else G.label, modifier = Modifier.size(22.dp)) }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(role.title), color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(role.subtitle), color = if (selected) fg.copy(alpha = 0.7f) else G.secondaryLabel, fontSize = 13.sp)
-        }
-        if (selected) Icon(Icons.Rounded.Check, null, tint = G.gold)
-    }
-}
+fun WelcomeScreen() = AuthFlow()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -266,7 +239,7 @@ fun RoleShell(role: Role) {
         Box(Modifier.fillMaxSize().background(G.background)) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) { tabs[tab].content() }
-                TabBar(tabs, tab) { tab = it }
+                TabBar(tabs, tab, badgeIndex = 1, badge = GoluxStore.unreadCount(role)) { tab = it }
             }
             AnimatedContent(
                 targetState = nav.stack.lastOrNull() to nav.stack.size,
@@ -290,10 +263,20 @@ private fun RouteContent(route: Route) = when (route) {
     is Route.AttractionDetail -> AttractionDetailScreen(route.key)
     is Route.Booking -> BookingScreen(route.serviceIndex, route.attractionKey)
     is Route.InfoPage -> MeInfoScreen(route.page)
+    Route.EditProfile -> EditProfileScreen()
+    Route.SavedPlaces -> SavedPlacesScreen()
+    Route.BankAccounts -> BankAccountsScreen()
+    Route.Reviews -> DriverReviewsScreen()
+    Route.Documents -> DocumentsScreen()
+    Route.Drivers -> CompanyDriversScreen()
+    is Route.DriverDetail -> CompanyDriverDetailScreen(route.driverId)
+    Route.Revenue -> CompanyRevenueScreen()
+    is Route.UserDetail -> UserDetailScreen(route.id)
+    Route.Announcement -> AnnouncementScreen()
 }
 
 @Composable
-private fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
+private fun TabBar(tabs: List<Tab>, selected: Int, badgeIndex: Int, badge: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().background(G.background).navigationBarsPadding()) {
         HorizontalDivider(thickness = 0.5.dp, color = G.separator)
         Row(Modifier.fillMaxWidth().height(56.dp)) {
@@ -305,7 +288,16 @@ private fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(t.icon, null, tint = color, modifier = Modifier.size(24.dp))
+                    Box {
+                        Icon(t.icon, null, tint = color, modifier = Modifier.size(24.dp))
+                        if (i == badgeIndex && badge > 0) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp).height(16.dp).widthIn(min = 16.dp)
+                                    .clip(CircleShape).background(G.red).padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(if (badge > 99) "99+" else "$badge", color = G.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                        }
+                    }
                     Spacer(Modifier.height(3.dp))
                     Text(stringResource(t.title), color = color, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }

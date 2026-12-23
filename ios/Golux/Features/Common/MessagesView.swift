@@ -65,7 +65,10 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    Bubble(text: conversation.preview, fromMe: false, time: conversation.time)
+                    // Direct chats opened from an order start empty; everything else opens with its notice text.
+                    if conversation.previewKey != "msg_placeholder" || conversation.previewText != nil {
+                        Bubble(text: conversation.preview, fromMe: false, time: conversation.time)
+                    }
                     ForEach(messages) { m in Bubble(text: m.displayText, fromMe: m.fromMe, time: m.time).id(m.id) }
                 }
                 .padding(16)
@@ -92,6 +95,7 @@ struct ChatView: View {
         }
         .goluxPage(conversation.title)
         .toolbar(.hidden, for: .tabBar)
+        .onAppear { store.markRead(conversation.id) }
     }
 
     private func send() {

@@ -229,6 +229,23 @@ fun BookingScreen(serviceIndex: Int, attractionKey: String?, previewStep: Int = 
                         Field(stringResource(R.string.dropoff), dropoff, stringResource(R.string.dropoff_hint),
                             if (dropoffError) stringResource(R.string.err_dropoff) else null, { activeField = 1 }) { dropoff = it }
                     }
+                    if (GoluxStore.myPlaces.isNotEmpty()) {
+                        Text(stringResource(R.string.saved_places), style = G.footnote)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 8.dp)) {
+                            items(GoluxStore.myPlaces) { place ->
+                                Row(
+                                    Modifier.clip(CircleShape).background(G.primary).clickable {
+                                        if (activeField == 0) { pickup = place.address; activeField = 1 } else dropoff = place.address
+                                    }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(place.kind.icon, null, tint = G.gold, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(place.displayName(), style = G.footnote.copy(color = G.onPrimary), maxLines = 1)
+                                }
+                            }
+                        }
+                    }
                     Text(stringResource(R.string.popular_places), style = G.footnote)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 8.dp)) {
                         items(GoluxStore.popularPlaces) { place ->

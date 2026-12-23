@@ -103,6 +103,26 @@ struct BookingView: View {
                 }
                 .card()
 
+                if !store.myPlaces.isEmpty {
+                    Text(L("saved_places")).font(.footnote).foregroundStyle(G.secondaryLabel)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(store.myPlaces) { place in
+                                Button {
+                                    if activeField == .pickup { pickup = place.address; activeField = .dropoff } else { dropoff = place.address }
+                                } label: {
+                                    Label(place.displayName, systemImage: place.kind.symbol)
+                                        .font(.footnote)
+                                        .foregroundStyle(G.onPrimary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(G.primary, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
                 Text(L("popular_places")).font(.footnote).foregroundStyle(G.secondaryLabel)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {

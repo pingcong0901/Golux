@@ -1,5 +1,8 @@
 package com.golux.app.ui.admin
 
+import com.golux.app.ui.components.Pill
+import com.golux.app.ui.Route
+import com.golux.app.ui.LocalNav
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -131,7 +134,7 @@ fun AdminOrders() {
 
 // 用户 ------------------------------------------------------------------------------------------
 
-private data class ReviewItem(val id: String, val name: String, val detail: String, val verification: Verification?)
+private data class ReviewItem(val id: String, val name: String, val detail: String, val verification: Verification?, val suspended: Boolean = false)
 
 private fun reviewItems() =
     GoluxStore.drivers.map { ReviewItem(it.id, it.name, "${it.vehicle} · ${it.plate}", it.verification) } +
@@ -142,9 +145,9 @@ fun AdminUsers() {
     var query by rememberSaveable { mutableStateOf("") }
     var seg by rememberSaveable { mutableIntStateOf(0) }
     val items = when (seg) {
-        0 -> GoluxStore.customers.map { ReviewItem(it.id, it.name, it.phone, null) }
-        1 -> GoluxStore.drivers.map { ReviewItem(it.id, it.name, "${it.vehicle} · ${it.plate}", it.verification) }
-        else -> GoluxStore.companies.map { ReviewItem(it.id, it.name, it.city, it.verification) }
+        0 -> GoluxStore.customers.map { ReviewItem(it.id, it.name, it.phone, null, it.suspended) }
+        1 -> GoluxStore.drivers.map { ReviewItem(it.id, it.name, "${it.vehicle} · ${it.plate}", it.verification, it.suspended) }
+        else -> GoluxStore.companies.map { ReviewItem(it.id, it.name, it.city, it.verification, it.suspended) }
     }.filter { matchesId(it.id, query) || it.name.contains(query, ignoreCase = true) }
 
     Column(Modifier.fillMaxSize()) {
@@ -166,7 +169,8 @@ fun AdminUsers() {
 
 @Composable
 private fun ReviewCard(item: ReviewItem) {
-    Card {
+    val nav = LocalNav.current
+    Card(onClick = { nav.push(Route.UserDetail(item.id)) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(item.name, 44.dp, background = G.background)
             Spacer(Modifier.width(12.dp))
@@ -174,7 +178,8 @@ private fun ReviewCard(item: ReviewItem) {
                 Text(item.name, style = G.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                 Text(item.detail, style = G.footnote, maxLines = 1)
             }
-            if (item.verification != null) VerificationPill(item.verification)
+            if (item.suspended) Pill(stringResource(R.string.suspended), G.secondaryLabel)
+            else if (item.verification != null) VerificationPill(item.verification)
         }
         Spacer(Modifier.height(12.dp))
         IdChip(item.id)

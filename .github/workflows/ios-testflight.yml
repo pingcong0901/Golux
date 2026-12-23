@@ -2,6 +2,7 @@
 #
 # 触发：
 #   - 手动：Actions → "iOS TestFlight" → Run workflow（默认测试通过后上传）
+#   - 上传时测试和打包在同一个任务（同一台 Mac）里跑，避免第二个 macOS 任务排不到机器。
 #   - PR / 合入默认分支（改到 ios/ 时）：只跑编译和单元测试；
 #     合入默认分支后要自动上传，把仓库变量 IOS_TESTFLIGHT_ON_PUSH 设为 true。
 #
@@ -9,6 +10,7 @@
 #   ASC_KEY_ID      App Store Connect API Key 的 Key ID
 #   ASC_ISSUER_ID   Issuer ID
 #   ASC_KEY_P8      .p8 文件全文（或其 base64）。Key 角色需为 Admin（自动签名要创建证书/描述文件）
+#   也可用这组名字：APP_STORE_KEY_ID / APP_STORE_CONNECT_ISSUER_ID / APP_STORE_KEY_P8
 # 可选仓库变量（Variables）：
 #   IOS_BUNDLE_ID             默认 com.golux.app；被占用时改为 com.stellartechstudio.golux
 #   IOS_BUILD_NUMBER_OFFSET   build number = run_number + offset（默认 0）
@@ -25,6 +27,10 @@ on:
         description: "测试通过后上传 TestFlight"
         type: boolean
         default: true
+      testers_only:
+        description: "只设置 TestFlight 内部测试（测试组、测试员、build 状态），不编译不上传"
+        type: boolean
+        default: false
   push:
     branches: [claude/gallant-wright-hmyzs7]
     paths: ["ios/**", ".github/workflows/ios-testflight.yml"]
@@ -47,6 +53,8 @@ env:
 jobs:
   test:
     name: 编译与单元测试
+    # 要上传时由 testflight 任务在同一台 Mac 上先跑测试（GitHub macOS 机器紧张，第二个任务常排不到机器）。
+    if: ${{ !inputs.testers_only && !((github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')) }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -56,7 +64,14 @@ jobs:
         env:
           XCODE_VERSION: ${{ vars.XCODE_VERSION }}
         run: |
-          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
+          if [ -n "$XCODE_VERSION" ]; then
+            XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          else
+            # 默认用机器上最新的正式版 Xcode（App Store Connect 要求用最新 SDK 构建，目前是 Xcode 26+）
+            XCODE_APP=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|_RC' | sort -V | tail -1)
+          fi
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
 
       - name: 选择 iPhone 模拟器
@@ -100,17 +115,60 @@ jobs:
 
   testflight:
     name: 打包上传 TestFlight
-    needs: test
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.upload) ||
+      (github.event_name == 'workflow_dispatch' && inputs.upload && !inputs.testers_only) ||
       (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: ${{ vars.IOS_UPLOAD_RUNNER || 'macos-15-intel' }}   # arm64 机器经常排不到；可用仓库变量改回 macos-15
+    timeout-minutes: 90
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 || secrets.APP_STORE_KEY_P8 }}
     steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择 Xcode
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+        run: |
+          if [ -n "$XCODE_VERSION" ]; then
+            XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          else
+            # 默认用机器上最新的正式版 Xcode（App Store Connect 要求用最新 SDK 构建，目前是 Xcode 26+）
+            XCODE_APP=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|_RC' | sort -V | tail -1)
+          fi
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: 选择 iPhone 模拟器
+        id: sim
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          def ver(runtime):
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          for runtime in sorted(devices, key=ver, reverse=True):
+              phones = [d for d in devices[runtime] if "iOS" in runtime and d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"]); break
+          ')
+          if [ -z "$SIM_ID" ]; then echo "::error::没有可用的 iPhone 模拟器"; xcrun simctl list devices available; exit 1; fi
+          xcrun simctl list devices | grep "$SIM_ID"
+          echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
+
+      - name: xcodebuild test（GoluxTests）
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
+            -resultBundlePath "$RUNNER_TEMP/GoluxTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/xcodebuild-test.log"
+
       - name: 检查 App Store Connect Secrets
         id: asc
         run: |
@@ -127,17 +185,6 @@ jobs:
             echo "Secrets 已配置（内容不输出）。"
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-
-      - uses: actions/checkout@v4
-        if: steps.asc.outputs.ready == 'true'
-
-      - name: 选择 Xcode
-        if: steps.asc.outputs.ready == 'true'
-        env:
-          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
-        run: |
-          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
-          xcodebuild -version
 
       - name: 写入 API Key（临时文件）
         if: steps.asc.outputs.ready == 'true'
@@ -164,6 +211,8 @@ jobs:
 
       - name: xcodebuild archive
         if: steps.asc.outputs.ready == 'true'
+        # 打包时不签名：自动签名在 archive 阶段只会用开发签名，而开发签名要求团队里注册过真机。
+        # 签名放到导出阶段（method = app-store-connect，云端发布证书），TestFlight 不需要真机。
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -176,6 +225,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
             GOLUX_BUNDLE_ID="$BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
@@ -194,6 +244,44 @@ jobs:
           echo "### 已上传 TestFlight" >> "$GITHUB_STEP_SUMMARY"
           echo "Bundle ID \`$BUNDLE_ID\` · build \`$BUILD_NUMBER\`（App Store Connect 处理完成后出现在 TestFlight）" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 设置 TestFlight 内部测试（测试组 + 测试员）
+        if: steps.asc.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          WAIT_MINUTES: "0"
+        run: python3 ios/ci/asc_testflight.py
+
+      - name: 删除临时 API Key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
+
+  testers:
+    name: 设置 TestFlight 内部测试
+    # 建内部测试组「Golux 内部测试」（自动获得所有新 build），把团队所有 App Store Connect 成员加为测试员，
+    # 等最新 build 处理完成。日志只输出人数，不输出姓名和邮箱。不用 Mac。
+    if: github.event_name == 'workflow_dispatch' && inputs.testers_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 || secrets.APP_STORE_KEY_P8 }}
+      WAIT_MINUTES: "40"
+    steps:
+      - uses: actions/checkout@v4
+      - name: 写入 API Key（临时文件）
+        run: |
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey.p8"
+          mkdir -p "$(dirname "$KEY_PATH")"
+          if printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_PATH"
+          fi
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+      - name: 内部测试组 + 测试员 + build 状态
+        run: python3 ios/ci/asc_testflight.py
       - name: 删除临时 API Key
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"

@@ -1,5 +1,15 @@
 package com.golux.app.ui.common
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Campaign
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +88,8 @@ fun ProfileScreen() {
     val context = LocalContext.current
     var showLanguage by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val deletedMsg = stringResource(R.string.account_deleted)
     val resetDone = stringResource(R.string.reset_demo_done)
     val (name, id, subtitle) = when (role) {
         Role.CUSTOMER -> GoluxStore.me.let { Triple(it.name, it.id, it.phone) }
@@ -112,8 +124,25 @@ fun ProfileScreen() {
                 val d = GoluxStore.meDriver
                 Group {
                     GroupRow(stringResource(R.string.vehicle), Icons.Rounded.DirectionsCar, "${d.vehicle} · ${d.plate}")
-                    GroupRow(stringResource(R.string.role_company), Icons.Rounded.Apartment, GoluxStore.company(d.companyId)?.name)
-                    GroupRow(stringResource(R.string.rating), Icons.Rounded.Star, "%.2f".format(d.rating), showDivider = false)
+                    GroupRow(stringResource(R.string.role_company), Icons.Rounded.Apartment, GoluxStore.company(d.companyId)?.name, showDivider = false)
+                }
+            }
+
+            Group {
+                GroupRow(stringResource(R.string.edit_profile), Icons.Rounded.Edit) { nav.push(Route.EditProfile) }
+                when (role) {
+                    Role.CUSTOMER -> GroupRow(stringResource(R.string.saved_places), Icons.Rounded.Place, "${GoluxStore.myPlaces.size}", showDivider = false) { nav.push(Route.SavedPlaces) }
+                    Role.DRIVER -> {
+                        val d = GoluxStore.meDriver
+                        GroupRow(stringResource(R.string.my_reviews), Icons.Rounded.Star, "★ %.2f".format(d.rating)) { nav.push(Route.Reviews) }
+                        GroupRow(stringResource(R.string.documents), Icons.Rounded.Description) { nav.push(Route.Documents) }
+                        GroupRow(stringResource(R.string.bank_accounts), Icons.Rounded.AccountBalance, "${GoluxStore.myBankAccounts.size}", showDivider = false) { nav.push(Route.BankAccounts) }
+                    }
+                    Role.COMPANY -> {
+                        GroupRow(stringResource(R.string.driver_management), Icons.Rounded.Groups, "${GoluxStore.companyDrivers.size}") { nav.push(Route.Drivers) }
+                        GroupRow(stringResource(R.string.revenue), Icons.Rounded.BarChart, showDivider = false) { nav.push(Route.Revenue) }
+                    }
+                    Role.ADMIN -> GroupRow(stringResource(R.string.announcement), Icons.Rounded.Campaign, showDivider = false) { nav.push(Route.Announcement) }
                 }
             }
 
@@ -131,11 +160,34 @@ fun ProfileScreen() {
                 GroupRow(stringResource(R.string.reset_demo), Icons.Rounded.Restore, showDivider = false) { confirmReset = true }
             }
 
-            CapsuleButton(stringResource(R.string.switch_role), { Session.signOut() }, Modifier.fillMaxWidth(), style = CapsuleStyle.Destructive)
+            CapsuleButton(stringResource(R.string.sign_out), { Session.signOut() }, Modifier.fillMaxWidth(), style = CapsuleStyle.Destructive)
+            if (role != Role.ADMIN) {
+                Text(
+                    stringResource(R.string.delete_account), style = G.footnote,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).clickable { confirmDelete = true }.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
     if (showLanguage) LanguageSheet { showLanguage = false }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = G.background,
+            title = { Text(stringResource(R.string.delete_account), style = G.title) },
+            text = { Text(stringResource(R.string.delete_account_confirm), style = G.callout) },
+            confirmButton = {
+                TextButton({
+                    confirmDelete = false
+                    GoluxStore.deleteAccount(role, id)
+                    Session.signOut()
+                    Toast.makeText(context, deletedMsg, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.delete), color = G.red, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel), color = G.label) } },
+        )
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },

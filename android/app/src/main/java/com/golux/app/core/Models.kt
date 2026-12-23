@@ -14,11 +14,15 @@ enum class Role(@StringRes val title: Int, @StringRes val subtitle: Int, val idK
 enum class OrderStatus(@StringRes val title: Int) {
     PENDING(R.string.status_pending),
     ACCEPTED(R.string.status_accepted),
+    ARRIVED(R.string.status_arrived),
     ONGOING(R.string.status_ongoing),
     COMPLETED(R.string.status_completed),
     CANCELLED(R.string.status_cancelled);
 
-    val isActive get() = this == PENDING || this == ACCEPTED || this == ONGOING
+    val isActive get() = this == PENDING || this == ACCEPTED || this == ARRIVED || this == ONGOING
+
+    /** Driver is assigned and the trip has not finished (customer can contact the driver). */
+    val hasDriverEnRoute get() = this == ACCEPTED || this == ARRIVED || this == ONGOING
 }
 
 enum class ServiceType(@StringRes val title: Int) {
@@ -42,15 +46,19 @@ enum class PaymentMethod(@StringRes val title: Int) {
 
 enum class Verification { PENDING, VERIFIED, REJECTED }
 
-data class Customer(val id: String, val name: String, val phone: String)
+data class Customer(val id: String, val name: String, val phone: String, val email: String = "", val suspended: Boolean = false)
 
-data class Admin(val id: String, val name: String)
+data class Admin(val id: String, val name: String, val phone: String)
 
 data class Company(
     val id: String,
     val name: String,
     val city: String,
     val verification: Verification,
+    val phone: String = "",
+    val contact: String = "",
+    val ssmNo: String = "",
+    val suspended: Boolean = false,
 )
 
 data class Driver(
@@ -66,6 +74,10 @@ data class Driver(
     val lat: Double,
     val lng: Double,
     val verification: Verification,
+    val icNo: String = "",
+    val licenseNo: String = "",
+    val ratingCount: Int = 0,
+    val suspended: Boolean = false,
 )
 
 data class Order(
@@ -82,6 +94,8 @@ data class Order(
     val status: OrderStatus,
     val vehicle: VehicleClass = VehicleClass.SEDAN,
     val payment: PaymentMethod? = null,
+    /** Index into [CancelReason] when the order was cancelled with a reason. */
+    val cancelReason: CancelReason? = null,
 )
 
 data class Attraction(
@@ -108,6 +122,8 @@ data class Transaction(
     val amount: Double,
     val timeMillis: Long,
     val orderId: String?,
+    /** e.g. the bank account a withdrawal went to. */
+    val note: String? = null,
 )
 
 /** A chat bubble. Demo auto-replies use [textRes] so they follow the current language. */
@@ -124,4 +140,56 @@ data class Conversation(
     val timeMillis: Long,
     val unread: Int,
     val isSystem: Boolean,
+    /** Free-text preview (platform announcements); takes precedence over [previewRes]. */
+    val previewText: String? = null,
+)
+
+enum class CancelReason(@StringRes val title: Int) {
+    PLANS_CHANGED(R.string.cancel_r1), WAITED_TOO_LONG(R.string.cancel_r2),
+    WRONG_DETAILS(R.string.cancel_r3), OTHER(R.string.cancel_r4),
+}
+
+enum class ReviewTag(@StringRes val title: Int) {
+    CLEAN(R.string.tag_clean), PUNCTUAL(R.string.tag_punctual), POLITE(R.string.tag_polite), SAFE(R.string.tag_safe),
+}
+
+/** A customer's rating of a finished trip; visible to the driver (我的评价) and in the order. */
+data class Review(
+    val orderId: String,
+    val customerId: String,
+    val driverId: String,
+    val stars: Int,
+    val tags: List<ReviewTag>,
+    val comment: String,
+    val timeMillis: Long,
+)
+
+enum class PlaceKind(@StringRes val title: Int) { HOME(R.string.place_home), WORK(R.string.place_work), OTHER(R.string.place_other) }
+
+data class SavedPlace(val id: String, val ownerId: String, val kind: PlaceKind, val label: String, val address: String)
+
+data class BankAccount(val id: String, val ownerId: String, val bank: String, val last4: String)
+
+enum class DocType(@StringRes val title: Int) {
+    LICENSE(R.string.doc_license), PSV(R.string.doc_psv), INSURANCE(R.string.doc_insurance), ROAD_TAX(R.string.doc_roadtax),
+}
+
+data class DriverDocument(val type: DocType, val number: String, val expiryMillis: Long, val updatePending: Boolean = false)
+
+/** A settled payout to the company (demo history). */
+data class Settlement(val week: Int, val amount: Double, val timeMillis: Long)
+
+/**
+ * A system notice in the 讯息 tab. Targets a role, and optionally one account of that role.
+ * Event notices use string resources; platform announcements carry free text.
+ */
+data class Notice(
+    val id: String,
+    val role: Role,
+    val accountId: String?,
+    @StringRes val textRes: Int?,
+    val arg: String?,
+    val title: String?,
+    val body: String?,
+    val timeMillis: Long,
 )

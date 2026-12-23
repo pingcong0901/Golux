@@ -56,7 +56,7 @@ struct CompanyOrdersView: View {
         let all = store.companyOrders.sorted { $0.time > $1.time }
         switch segment {
         case 1: return all.filter { $0.status == .pending }
-        case 2: return all.filter { $0.status == .accepted || $0.status == .ongoing }
+        case 2: return all.filter { $0.status.hasDriverEnRoute }
         case 3: return all.filter { $0.status == .completed || $0.status == .cancelled }
         default: return all
         }
