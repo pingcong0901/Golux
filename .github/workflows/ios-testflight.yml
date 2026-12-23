@@ -27,6 +27,10 @@ on:
         description: "测试通过后上传 TestFlight"
         type: boolean
         default: true
+      testers_only:
+        description: "只设置 TestFlight 内部测试（测试组、测试员、build 状态），不编译不上传"
+        type: boolean
+        default: false
   push:
     branches: [claude/gallant-wright-hmyzs7]
     paths: ["ios/**", ".github/workflows/ios-testflight.yml"]
@@ -50,7 +54,7 @@ jobs:
   test:
     name: 编译与单元测试
     # 要上传时由 testflight 任务在同一台 Mac 上先跑测试（GitHub macOS 机器紧张，第二个任务常排不到机器）。
-    if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')) }}
+    if: ${{ !inputs.testers_only && !((github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')) }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -112,7 +116,7 @@ jobs:
   testflight:
     name: 打包上传 TestFlight
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.upload) ||
+      (github.event_name == 'workflow_dispatch' && inputs.upload && !inputs.testers_only) ||
       (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')
     runs-on: ${{ vars.IOS_UPLOAD_RUNNER || 'macos-15-intel' }}   # arm64 机器经常排不到；可用仓库变量改回 macos-15
     timeout-minutes: 90
@@ -247,6 +251,37 @@ jobs:
           WAIT_MINUTES: "0"
         run: python3 ios/ci/asc_testflight.py
 
+      - name: 删除临时 API Key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
+
+  testers:
+    name: 设置 TestFlight 内部测试
+    # 建内部测试组「Golux 内部测试」（自动获得所有新 build），把团队所有 App Store Connect 成员加为测试员，
+    # 等最新 build 处理完成。日志只输出人数，不输出姓名和邮箱。不用 Mac。
+    if: github.event_name == 'workflow_dispatch' && inputs.testers_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 || secrets.APP_STORE_KEY_P8 }}
+      WAIT_MINUTES: "40"
+    steps:
+      - uses: actions/checkout@v4
+      - name: 写入 API Key（临时文件）
+        run: |
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey.p8"
+          mkdir -p "$(dirname "$KEY_PATH")"
+          if printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_PATH"
+          fi
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+      - name: 内部测试组 + 测试员 + build 状态
+        run: python3 ios/ci/asc_testflight.py
       - name: 删除临时 API Key
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"
