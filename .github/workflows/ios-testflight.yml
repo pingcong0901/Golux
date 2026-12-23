@@ -60,7 +60,14 @@ jobs:
         env:
           XCODE_VERSION: ${{ vars.XCODE_VERSION }}
         run: |
-          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
+          if [ -n "$XCODE_VERSION" ]; then
+            XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          else
+            # 默认用机器上最新的正式版 Xcode（App Store Connect 要求用最新 SDK 构建，目前是 Xcode 26+）
+            XCODE_APP=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|_RC' | sort -V | tail -1)
+          fi
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
 
       - name: 选择 iPhone 模拟器
@@ -120,7 +127,14 @@ jobs:
         env:
           XCODE_VERSION: ${{ vars.XCODE_VERSION }}
         run: |
-          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
+          if [ -n "$XCODE_VERSION" ]; then
+            XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+          else
+            # 默认用机器上最新的正式版 Xcode（App Store Connect 要求用最新 SDK 构建，目前是 Xcode 26+）
+            XCODE_APP=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|_RC' | sort -V | tail -1)
+          fi
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
 
       - name: 选择 iPhone 模拟器
