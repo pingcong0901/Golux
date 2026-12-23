@@ -9,6 +9,7 @@
 #   ASC_KEY_ID      App Store Connect API Key 的 Key ID
 #   ASC_ISSUER_ID   Issuer ID
 #   ASC_KEY_P8      .p8 文件全文（或其 base64）。Key 角色需为 Admin（自动签名要创建证书/描述文件）
+#   也可用这组名字：APP_STORE_KEY_ID / APP_STORE_CONNECT_ISSUER_ID / APP_STORE_KEY_P8
 # 可选仓库变量（Variables）：
 #   IOS_BUNDLE_ID             默认 com.golux.app；被占用时改为 com.stellartechstudio.golux
 #   IOS_BUILD_NUMBER_OFFSET   build number = run_number + offset（默认 0）
@@ -107,9 +108,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 || secrets.APP_STORE_KEY_P8 }}
     steps:
       - name: 检查 App Store Connect Secrets
         id: asc
