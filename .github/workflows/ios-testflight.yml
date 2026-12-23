@@ -107,7 +107,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.upload) ||
       (github.event_name == 'push' && vars.IOS_TESTFLIGHT_ON_PUSH == 'true')
-    runs-on: macos-15
+    runs-on: ${{ vars.IOS_UPLOAD_RUNNER || 'macos-15-intel' }}   # arm64 机器经常排不到；可用仓库变量改回 macos-15
     timeout-minutes: 90
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_KEY_ID }}
