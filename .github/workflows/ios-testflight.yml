@@ -240,6 +240,13 @@ jobs:
           echo "### 已上传 TestFlight" >> "$GITHUB_STEP_SUMMARY"
           echo "Bundle ID \`$BUNDLE_ID\` · build \`$BUILD_NUMBER\`（App Store Connect 处理完成后出现在 TestFlight）" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 设置 TestFlight 内部测试（测试组 + 测试员）
+        if: steps.asc.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          WAIT_MINUTES: "0"
+        run: python3 ios/ci/asc_testflight.py
+
       - name: 删除临时 API Key
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"
