@@ -10,6 +10,11 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    # Apple Developer team + bundle ID. CI overrides GOLUX_BUNDLE_ID via the repo variable
+    # IOS_BUNDLE_ID (e.g. com.stellartechstudio.golux) without editing the project.
+    DEVELOPMENT_TEAM: 77LZWATM28
+    CODE_SIGN_STYLE: Automatic
+    GOLUX_BUNDLE_ID: com.golux.app
 targets:
   Golux:
     type: application
@@ -17,13 +22,15 @@ targets:
     sources: [Golux]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.golux.app
+        PRODUCT_BUNDLE_IDENTIFIER: $(GOLUX_BUNDLE_ID)
         GENERATE_INFOPLIST_FILE: YES
         MARKETING_VERSION: 1.0.0
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: 1
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Golux
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.travel
         INFOPLIST_KEY_UIUserInterfaceStyle: Light
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -35,3 +42,13 @@ targets:
     sources: [GoluxTests]
     dependencies:
       - target: Golux
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GOLUX_BUNDLE_ID).tests
+schemes:
+  Golux:
+    build:
+      targets:
+        Golux: all
+    test:
+      targets: [GoluxTests]

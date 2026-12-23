@@ -40,6 +40,8 @@ Android 页面截图见 [docs/screenshots](docs/screenshots)（中文全量，`a
 
 **iOS**：用 Xcode 16 打开 `ios/Golux.xcodeproj`，选择模拟器运行。若打不开，可用 XcodeGen：`brew install xcodegen && cd ios && xcodegen`。
 
+**iOS 自动测试与 TestFlight**：GitHub Actions 工作流 `.github/workflows/ios-testflight.yml`（macOS 15）先跑 `xcodebuild test`（GoluxTests），通过后用 App Store Connect API Key 自动签名、打包并上传 TestFlight。需要的 Secrets：`ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`；可选变量 `IOS_BUNDLE_ID`、`IOS_BUILD_NUMBER_OFFSET`、`IOS_TESTFLIGHT_ON_PUSH`、`XCODE_VERSION`（说明见工作流文件开头）。
+
 ## 当前状态
 
 **演示版（Demo）**：不连网、不接后端，数据来自内置的固定演示数据（`GoluxStore`，人物与公司均为虚构）。客户预订（车型、费用明细、模拟支付）→ 公司指派 / 司机接单 → 开始 / 完成行程 → 司机收入 → 平台搜索与审核，四个角色在同一台设备上状态一致；「我」→「重置演示数据」可一键恢复。演示脚本见 [docs/DEMO-GUIDE.md](docs/DEMO-GUIDE.md)。
