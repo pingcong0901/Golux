@@ -165,6 +165,7 @@ jobs:
 
       - name: xcodebuild archive
         if: steps.asc.outputs.ready == 'true'
+        # 用 Apple Distribution 签名：开发签名需要团队里注册过真机，TestFlight 不需要。
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -177,6 +178,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
             GOLUX_BUNDLE_ID="$BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
